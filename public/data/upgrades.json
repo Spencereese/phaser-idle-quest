@@ -1,0 +1,14 @@
+[
+  {
+    "id": "clickPower",
+    "name": "Stronger Clicks",
+    "cost": 10,
+    "effect": "+20% gold per click"
+  },
+  {
+    "id": "heroDamage",
+    "name": "Hero Power",
+    "cost": 25,
+    "effect": "+1 base hero damage"
+  }
+]
