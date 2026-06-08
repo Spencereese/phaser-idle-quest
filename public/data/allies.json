@@ -1,0 +1,18 @@
+[
+  {
+    "id": "frog",
+    "name": "Zephyrribbit",
+    "baseCost": 0,
+    "baseAttack": 1,
+    "attackSpeed": 1.0,
+    "desc": "Your loyal frog companion. Attacks mobs with its tongue."
+  },
+  {
+    "id": "knight",
+    "name": "Knight",
+    "baseCost": 50,
+    "baseAttack": 2,
+    "attackSpeed": 0.8,
+    "desc": "A sturdy knight that smashes enemies."
+  }
+]

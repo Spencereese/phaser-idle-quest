@@ -1,0 +1,20 @@
+[
+  {
+    "id": "gnat",
+    "name": "Pond Gnat",
+    "hp": 8,
+    "gold": 3,
+    "spawnCd": 2.5,
+    "lifetime": 18,
+    "desc": "Tiny and annoying. Easy prey for your allies."
+  },
+  {
+    "id": "dragonfly",
+    "name": "Dragonfly",
+    "hp": 15,
+    "gold": 6,
+    "spawnCd": 4,
+    "lifetime": 14,
+    "desc": "Fast and shiny. Good for early gold."
+  }
+]
