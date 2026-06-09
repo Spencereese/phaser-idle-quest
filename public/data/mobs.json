@@ -16,5 +16,23 @@
     "spawnCd": 4,
     "lifetime": 14,
     "desc": "Fast and shiny. Good for early gold."
+  },
+  {
+    "id": "mosquito",
+    "name": "Mosquito",
+    "hp": 22,
+    "gold": 7,
+    "spawnCd": 3.2,
+    "lifetime": 16,
+    "desc": "Annoying bloodsucker of the Murky Swamp. 6-frame animated pest."
+  },
+  {
+    "id": "wasp-queen",
+    "name": "Wasp Queen",
+    "hp": 48,
+    "gold": 22,
+    "spawnCd": 5,
+    "lifetime": 22,
+    "desc": "Stage boss. Fierce guardian of the Murky Swamp. Appears as a tougher foe."
   }
 ]

@@ -7,6 +7,7 @@ export default defineConfig({
   base: './',
   server: {
     port: 5173,
+    host: true, // allow access from other devices on the same network (e.g. phone or other computers on WiFi)
   },
   build: {
     // Helps with larger Phaser bundles in production.
