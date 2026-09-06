@@ -32,8 +32,8 @@ export class PrestigeManager {
   constructor(_scene: Phaser.Scene, gameState: GameState) {
     this.gameState = gameState;
     this.balance = {
-      prestigeMinLifetimeGold: 10000,
-      lifetimeGoldPerShard: 10000,
+      prestigeMinLifetimeGold: 50000,
+      lifetimeGoldPerShard: 50000,
       multPerShard: 0.08,
       offlineCapSeconds: 28800,
       baseClickGold: 1,

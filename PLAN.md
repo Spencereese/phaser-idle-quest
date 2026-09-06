@@ -1,4 +1,4 @@
-# PLAN.md — phaser-idle-quest
+# PLAN.md â€” phaser-idle-quest
 
 ## Audit summary
 - Upgrades (2): clickPower, heroDamage; hardcoded UI; weak manager hooks.
@@ -19,7 +19,7 @@ gnat, firefly, mosquito, dragonfly, stagBeetle, waspQueen (boss)
 1) shards from LG via balance threshold 2) meta tree: metaClick, metaIdle, metaOffline
 
 ## Balance (balance.json)
-prestigeMinLifetimeGold 10000; offlineCapSeconds 28800; first prestige ~12-15 min.
+prestigeMinLifetimeGold 50000; lifetimeGoldPerShard 50000; offlineCapSeconds 28800; first prestige ~12-15 min (verified R3 sim).
 
 ## Feel
 K/M/B; floats on ally+prestige; prestige confirm+HUD; offline summary modal; scroll panel; touch.

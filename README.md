@@ -1,4 +1,4 @@
-﻿# phaser-idle-quest
+# phaser-idle-quest
 Vite + TypeScript + Phaser 3 idle game. Watercolor frog, tongue attacks, data-driven content.
 
 ## Run
@@ -22,10 +22,13 @@ gnat, firefly, mosquito, dragonfly, stagBeetle, waspQueen boss
 1) Pond shards from lifetime gold (balance.json threshold)
 2) Meta tree 3 nodes: metaClick, metaIdle, metaOffline
 
-Tunables: public/data/balance.json (first prestige ~12-15 min).
+Tunables: public/data/balance.json (first prestige ~12-15 min Active 2cps; verified R3 sim).
 
 ## Round 2
 Distinct ally attack VFX + roster sprites (pondHopper peck, bullfrog slam, poisonFrog toxin). Frog tongue identity unchanged. Ally `vfx`/`spriteKey` in allies.json.
+
+## Round 3
+Headless prestige economy sim (scripts/prestigeSim.mjs). Tuned prestigeMinLifetimeGold / lifetimeGoldPerShard to 50000 so Active ~2 clicks/sec first prestige lands ~13.7 min. See UPGRADE_R3.md.
 
 ## Feel
 K/M/B formatting, floating text, prestige confirm + shards HUD, offline cap + summary modal, scrollable side panel, touch targets, Scale.FIT.
@@ -44,5 +47,3 @@ npm run build
 npm run preview
 
 Browser idle loop only. Not packaged for Steam or mobile app stores.
-
-
