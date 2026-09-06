@@ -30,6 +30,48 @@ const MOB_VISUAL: Record<string, { anim: string; scale: number; tint?: number }>
   waspQueen: { anim: 'wasp-queen', scale: 0.42 },
 };
 
+const ALLY_VISUAL: Record<string, {
+  texture: string;
+  color: number;
+  labelColor: string;
+  label: string;
+  scale: number;
+  cropW: number;
+  cropH: number;
+  bobMs: number;
+}> = {
+  pondHopper: {
+    texture: 'ally-pond-hopper',
+    color: 0x66e0ff,
+    labelColor: '#66e0ff',
+    label: 'PECK',
+    scale: 0.11,
+    cropW: 298,
+    cropH: 1008,
+    bobMs: 380,
+  },
+  bullfrog: {
+    texture: 'ally-bullfrog',
+    color: 0xffaa44,
+    labelColor: '#ffaa44',
+    label: 'SLAM',
+    scale: 0.12,
+    cropW: 298,
+    cropH: 1008,
+    bobMs: 900,
+  },
+  poisonFrog: {
+    texture: 'ally-poison-frog',
+    color: 0xcc66ff,
+    labelColor: '#cc66ff',
+    label: 'TOXIN',
+    scale: 0.1,
+    cropW: 366,
+    cropH: 1008,
+    bobMs: 620,
+  },
+};
+
 export class GameScene extends Phaser.Scene {
   private gameState!: GameState;
   private upgradeManager!: UpgradeManager;
@@ -60,6 +102,8 @@ export class GameScene extends Phaser.Scene {
   private panelViewH = 420;
   private modalOpen = false;
   private gpsAcc = 0;
+  private allyRoster: Record<string, Phaser.GameObjects.Image> = {};
+  private allyBadges: Record<string, Phaser.GameObjects.Text> = {};
 
   constructor() {
     super({ key: 'Game' });
@@ -133,9 +177,10 @@ export class GameScene extends Phaser.Scene {
     this.setupAnimations();
     this.createHero();
     this.spawnMob();
+    this.refreshAllyRoster();
 
     this.allyManager.setHitCallback((allyId, damage, isCrit) => {
-      void allyId;
+      this.spawnAllyAttackVfx(allyId, isCrit);
       this.damageCurrentMob(damage, false, isCrit);
     });
 
@@ -414,6 +459,7 @@ export class GameScene extends Phaser.Scene {
         formatNumber(this.allyManager.getCost(def.id)) + 'g · ' + def.attackSpeed.toFixed(1) + 's',
         () => {
           if (this.allyManager.buy(def.id)) {
+            this.refreshAllyRoster();
             this.floatingTextManager.spawn(this.cameras.main.width - 108, 260, 'RECRUITED!', '#88ffaa');
           } else {
             this.floatingTextManager.spawn(this.cameras.main.width - 108, 260, 'Need gold', '#ff6666');
@@ -499,6 +545,7 @@ export class GameScene extends Phaser.Scene {
       this.modalOpen = false;
       if (result) {
         this.allyManager.resetAllies();
+        this.refreshAllyRoster();
         this.mobManager.resetKillCount();
         this.floatingTextManager.spawn(width / 2, height * 0.35, 'PRESTIGE +' + result.shards, '#ff88ff');
         this.floatingTextManager.spawn(width / 2, height * 0.42, 'x' + result.multiplier.toFixed(2), '#ffddff');
@@ -586,6 +633,126 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
+  /** Show owned recruit allies beside the hero (frog stays the main hero sprite). */
+  private refreshAllyRoster() {
+    for (const id of Object.keys(this.allyRoster)) {
+      const spr = this.allyRoster[id];
+      if (spr && spr.active) spr.destroy();
+      delete this.allyRoster[id];
+    }
+    for (const id of Object.keys(this.allyBadges)) {
+      const b = this.allyBadges[id];
+      if (b && b.active) b.destroy();
+      delete this.allyBadges[id];
+    }
+    const order = ['pondHopper', 'bullfrog', 'poisonFrog'];
+    let slot = 0;
+    for (const id of order) {
+      const count = this.allyManager.getCount(id);
+      if (count <= 0) continue;
+      const vis = ALLY_VISUAL[id];
+      if (!vis || !this.textures.exists(vis.texture)) continue;
+      const x = 48 + slot * 54;
+      const y = 430;
+      const img = this.add.image(x, y, vis.texture)
+        .setCrop(0, 0, vis.cropW, vis.cropH)
+        .setDisplaySize(Math.floor(vis.cropW * vis.scale), Math.floor(vis.cropH * vis.scale))
+        .setOrigin(0.5, 1)
+        .setDepth(9)
+        .setTint(vis.color);
+      const badge = this.add.text(x + 16, y - 8, 'x' + count, {
+        fontSize: '10px', color: '#ffffff', stroke: '#000', strokeThickness: 2
+      }).setOrigin(0.5).setDepth(10);
+      this.tweens.add({
+        targets: img,
+        y: y - 6,
+        duration: vis.bobMs,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut',
+      });
+      this.allyRoster[id] = img;
+      this.allyBadges[id] = badge;
+      slot += 1;
+    }
+  }
+
+  /** Distinct attack VFX per recruit ally. Frog tongue stays in spawnTongueLash. */
+  private spawnAllyAttackVfx(allyId: string, isCrit: boolean) {
+    if (!this.currentMob || !this.currentMob.sprite || !this.currentMob.sprite.active) return;
+    const def = this.allyManager.getDef(allyId);
+    const vis = ALLY_VISUAL[allyId];
+    const vfx = (def && def.vfx) || 'peck';
+    const color = vis ? vis.color : 0xffffff;
+    const label = vis ? vis.label : 'HIT';
+    const labelColor = vis ? vis.labelColor : '#ffffff';
+    const tx = this.currentMob.sprite.x;
+    const ty = this.currentMob.sprite.y;
+    const from = this.allyRoster[allyId];
+    const sx = from ? from.x : 80;
+    const sy = from ? from.y - 40 : 400;
+
+    if (from && from.active) {
+      this.tweens.add({
+        targets: from,
+        scaleX: from.scaleX * 1.18,
+        scaleY: from.scaleY * 1.18,
+        duration: 70,
+        yoyo: true,
+      });
+    }
+
+    const g = this.add.graphics().setDepth(14);
+    if (vfx === 'peck') {
+      g.lineStyle(3, color, 0.95);
+      g.beginPath();
+      g.moveTo(sx, sy);
+      g.lineTo(tx - 12, ty - 8);
+      g.strokePath();
+      g.fillStyle(color, 1);
+      g.fillCircle(tx - 10, ty - 8, isCrit ? 7 : 4);
+      this.tweens.add({
+        targets: g, alpha: 0, duration: 110, onComplete: () => g.destroy()
+      });
+    } else if (vfx === 'slam') {
+      g.lineStyle(8, color, 0.9);
+      g.beginPath();
+      g.moveTo(sx + 10, sy - 10);
+      g.lineTo(tx, ty + 6);
+      g.strokePath();
+      g.lineStyle(4, 0xffeeaa, 0.85);
+      g.strokeCircle(tx, ty, 18);
+      g.strokeCircle(tx, ty, 32);
+      this.cameras.main.shake(70, 0.004);
+      this.tweens.add({
+        targets: g, alpha: 0, duration: 220, onComplete: () => g.destroy()
+      });
+    } else if (vfx === 'poison') {
+      g.fillStyle(color, 0.55);
+      g.fillCircle(tx, ty - 6, isCrit ? 22 : 14);
+      g.fillStyle(0x66ff99, 0.7);
+      g.fillCircle(tx - 10, ty + 8, 5);
+      g.fillCircle(tx + 8, ty + 14, 4);
+      g.fillCircle(tx, ty + 20, 3);
+      if (this.currentMob.isBoss) {
+        g.lineStyle(2, 0xaa66ff, 0.9);
+        g.strokeCircle(tx, ty, 40);
+      }
+      this.tweens.add({
+        targets: g, alpha: 0, duration: 280, onComplete: () => g.destroy()
+      });
+    } else {
+      g.destroy();
+      return;
+    }
+
+    this.floatingTextManager.spawn(
+      tx,
+      ty - 48,
+      label + (isCrit ? '!' : ''),
+      labelColor
+    );
+  }
   private spawnTongueLash() {
     if (!this.currentMob || !this.currentMob.sprite || !this.currentMob.sprite.active) return;
     const mouthX = this.hero.x + 18;

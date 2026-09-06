@@ -1,4 +1,4 @@
-[
+﻿[
   {
     "id": "frog",
     "name": "Zephyrribbit",
@@ -7,7 +7,8 @@
     "attackSpeed": 3.0,
     "target": "current",
     "desc": "Starter frog. Tongue attacks the current mob.",
-    "unlockLifetimeGold": 0
+    "unlockLifetimeGold": 0,
+    "vfx": "tongue"
   },
   {
     "id": "pondHopper",
@@ -17,7 +18,9 @@
     "attackSpeed": 1.2,
     "target": "current",
     "desc": "Fast pecks. Low damage, high cadence.",
-    "unlockLifetimeGold": 30
+    "unlockLifetimeGold": 30,
+    "vfx": "peck",
+    "spriteKey": "ally-pond-hopper"
   },
   {
     "id": "bullfrog",
@@ -27,7 +30,9 @@
     "attackSpeed": 4.5,
     "target": "current",
     "desc": "Slow heavy licks.",
-    "unlockLifetimeGold": 150
+    "unlockLifetimeGold": 150,
+    "vfx": "slam",
+    "spriteKey": "ally-bullfrog"
   },
   {
     "id": "poisonFrog",
@@ -38,6 +43,8 @@
     "target": "current",
     "bossBonus": 0.5,
     "desc": "Steady bites; +50% vs bosses.",
-    "unlockLifetimeGold": 400
+    "unlockLifetimeGold": 400,
+    "vfx": "poison",
+    "spriteKey": "ally-poison-frog"
   }
 ]

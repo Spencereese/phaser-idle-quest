@@ -1,4 +1,4 @@
-import Phaser from 'phaser';
+﻿import Phaser from 'phaser';
 
 /**
  * PreloadScene
@@ -58,6 +58,11 @@ export class PreloadScene extends Phaser.Scene {
     // Fixed: use mosquito.png (mosquito-fixed.png was missing)
     this.load.image('mosquito-strip', '/assets/sprites/mobs/mosquito.png');
     this.load.image('wasp-queen-strip', '/assets/sprites/mobs/Boss/Wasp-Queen.png');
+
+    // Recruit allies (static portraits from strip sheets; first-frame crop in GameScene)
+    this.load.image('ally-pond-hopper', '/assets/sprites/allies/Pond-Hopper.png');
+    this.load.image('ally-bullfrog', '/assets/sprites/allies/Bullfrog.png');
+    this.load.image('ally-poison-frog', '/assets/sprites/allies/Poison-Frog-2200px.png');
 
     this.load.on('loaderror', (file: any) => {
       console.error('[Preload] Load error for asset:', file.key, 'src:', file.src);

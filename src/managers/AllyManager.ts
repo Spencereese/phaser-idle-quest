@@ -1,4 +1,4 @@
-import { GameState } from '../game/GameState';
+﻿import { GameState } from '../game/GameState';
 import { FloatingTextManager } from './FloatingTextManager';
 
 export interface AllyDef {
@@ -11,6 +11,8 @@ export interface AllyDef {
   desc: string;
   unlockLifetimeGold?: number;
   bossBonus?: number;
+  vfx?: string;
+  spriteKey?: string;
 }
 
 export type AllyHitCallback = (
@@ -51,6 +53,10 @@ export class AllyManager {
 
   getDefs(): AllyDef[] {
     return this.defs;
+  }
+
+  getDef(id: string): AllyDef | undefined {
+    return this.defs.find(d => d.id === id);
   }
 
   setHitCallback(cb: AllyHitCallback) {
