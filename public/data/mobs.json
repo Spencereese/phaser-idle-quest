@@ -1,10 +1,10 @@
-﻿[
+[
   {
     "id": "gnat",
     "name": "Pond Gnat",
     "hp": 10,
     "gold": 4,
-    "weight": 40,
+    "weight": 36,
     "minLifetimeGold": 0,
     "isBoss": false,
     "desc": "Tiny early prey."
@@ -14,7 +14,7 @@
     "name": "Firefly",
     "hp": 18,
     "gold": 7,
-    "weight": 30,
+    "weight": 28,
     "minLifetimeGold": 25,
     "isBoss": false,
     "desc": "Glowing snack."
@@ -24,31 +24,71 @@
     "name": "Mosquito",
     "hp": 28,
     "gold": 12,
-    "weight": 25,
+    "weight": 22,
     "minLifetimeGold": 80,
     "isBoss": false,
     "spriteKey": "mosquito",
     "desc": "Bloodsucker."
   },
   {
+    "id": "horsefly",
+    "name": "Horsefly",
+    "hp": 36,
+    "gold": 16,
+    "weight": 18,
+    "minLifetimeGold": 140,
+    "isBoss": false,
+    "desc": "Heavy buzzer."
+  },
+  {
     "id": "dragonfly",
     "name": "Dragonfly",
     "hp": 45,
     "gold": 20,
-    "weight": 18,
+    "weight": 15,
     "minLifetimeGold": 250,
     "isBoss": false,
     "desc": "Fast flyer."
+  },
+  {
+    "id": "waterBeetle",
+    "name": "Water Beetle",
+    "hp": 58,
+    "gold": 28,
+    "weight": 12,
+    "minLifetimeGold": 400,
+    "isBoss": false,
+    "desc": "Hard shell diver."
   },
   {
     "id": "stagBeetle",
     "name": "Stag Beetle",
     "hp": 70,
     "gold": 35,
-    "weight": 12,
+    "weight": 10,
     "minLifetimeGold": 600,
     "isBoss": false,
     "desc": "Armored crunch."
+  },
+  {
+    "id": "leech",
+    "name": "Leech",
+    "hp": 90,
+    "gold": 45,
+    "weight": 8,
+    "minLifetimeGold": 900,
+    "isBoss": false,
+    "desc": "Clingy blood thief."
+  },
+  {
+    "id": "nymph",
+    "name": "Dragonfly Nymph",
+    "hp": 110,
+    "gold": 55,
+    "weight": 6,
+    "minLifetimeGold": 1300,
+    "isBoss": false,
+    "desc": "Pond ambush predator."
   },
   {
     "id": "waspQueen",
@@ -93,4 +133,3 @@
     ]
   }
 ]
-

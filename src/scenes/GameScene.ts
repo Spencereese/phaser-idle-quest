@@ -45,6 +45,26 @@ const MOB_FRAME_DATA: Record<string, { stripKey: string; height: number; ranges:
     stripKey: 'stag-beetle-strip',
     height: 1008,
     ranges: MOB_STRIP_1792_RANGES
+  },
+  horsefly: {
+    stripKey: 'horsefly-strip',
+    height: 1008,
+    ranges: MOB_STRIP_1792_RANGES
+  },
+  'water-beetle': {
+    stripKey: 'water-beetle-strip',
+    height: 1008,
+    ranges: MOB_STRIP_1792_RANGES
+  },
+  leech: {
+    stripKey: 'leech-strip',
+    height: 1000,
+    ranges: [[0, 343], [343, 712], [712, 1057], [1057, 1409], [1409, 1783], [1783, 2160]]
+  },
+  nymph: {
+    stripKey: 'nymph-strip',
+    height: 1000,
+    ranges: [[0, 304], [304, 678], [678, 1031], [1031, 1427], [1427, 1802], [1802, 2160]]
   }
 };
 
@@ -52,8 +72,12 @@ const MOB_VISUAL: Record<string, { anim: string; scale: number; tint?: number }>
   gnat: { anim: 'gnat', scale: 0.28 },
   firefly: { anim: 'firefly', scale: 0.32 },
   mosquito: { anim: 'mosquito', scale: 0.38 },
+  horsefly: { anim: 'horsefly', scale: 0.4 },
   dragonfly: { anim: 'dragonfly', scale: 0.42 },
+  waterBeetle: { anim: 'water-beetle', scale: 0.45 },
   stagBeetle: { anim: 'stag-beetle', scale: 0.48 },
+  leech: { anim: 'leech', scale: 0.44 },
+  nymph: { anim: 'nymph', scale: 0.46 },
   waspQueen: { anim: 'wasp-queen', scale: 0.42 },
 };
 
@@ -786,6 +810,10 @@ export class GameScene extends Phaser.Scene {
       { anim: 'firefly', strip: 'firefly-strip', idleRate: 4, deathRate: 5 },
       { anim: 'dragonfly', strip: 'dragonfly-strip', idleRate: 4, deathRate: 5 },
       { anim: 'stag-beetle', strip: 'stag-beetle-strip', idleRate: 3, deathRate: 4 },
+      { anim: 'horsefly', strip: 'horsefly-strip', idleRate: 4, deathRate: 5 },
+      { anim: 'water-beetle', strip: 'water-beetle-strip', idleRate: 3, deathRate: 4 },
+      { anim: 'leech', strip: 'leech-strip', idleRate: 3, deathRate: 4 },
+      { anim: 'nymph', strip: 'nymph-strip', idleRate: 3, deathRate: 4 },
     ];
     for (const m of mobAnimSheets) {
       if (!this.textures.exists(m.strip)) continue;

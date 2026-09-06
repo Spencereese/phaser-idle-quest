@@ -64,6 +64,11 @@ export class PreloadScene extends Phaser.Scene {
     this.load.image('firefly-strip', '/assets/sprites/mobs/firefly-1792.png');
     this.load.image('dragonfly-strip', '/assets/sprites/mobs/dragonfly-1792.png');
     this.load.image('stag-beetle-strip', '/assets/sprites/mobs/stag-beetle-1792.png');
+    this.load.image('horsefly-strip', '/assets/sprites/mobs/horsefly-1792.png');
+    this.load.image('water-beetle-strip', '/assets/sprites/mobs/water-beetle-1792.png');
+    // 2160-wide strips (custom frame ranges in GameScene)
+    this.load.image('leech-strip', '/assets/sprites/mobs/leech-2160.png');
+    this.load.image('nymph-strip', '/assets/sprites/mobs/dragonfly-nymph-2160.png');
 
     // Recruit allies: 4-frame horizontal strips (idle 0-1, attack 2-3)
     this.load.spritesheet('ally-pond-hopper', '/assets/sprites/allies/Pond-Hopper.png', {
