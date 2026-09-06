@@ -2,13 +2,73 @@
   {
     "id": "clickPower",
     "name": "Stronger Clicks",
-    "cost": 10,
-    "effect": "+20% gold per click"
+    "baseCost": 15,
+    "costGrowth": 1.35,
+    "effectType": "clickMult",
+    "effectValue": 0.2,
+    "desc": "+20% gold per click"
   },
   {
-    "id": "heroDamage",
-    "name": "Hero Power",
-    "cost": 25,
-    "effect": "+1 base hero damage"
+    "id": "goldPerSec",
+    "name": "Swamp Drip",
+    "baseCost": 40,
+    "costGrowth": 1.4,
+    "effectType": "goldPerSec",
+    "effectValue": 0.5,
+    "desc": "+0.5 gold/sec"
+  },
+  {
+    "id": "allyDamage",
+    "name": "Party Power",
+    "baseCost": 60,
+    "costGrowth": 1.38,
+    "effectType": "allyDamageMult",
+    "effectValue": 0.15,
+    "desc": "+15% ally/hero damage"
+  },
+  {
+    "id": "spawnRate",
+    "name": "Busy Pond",
+    "baseCost": 80,
+    "costGrowth": 1.42,
+    "effectType": "spawnRate",
+    "effectValue": 0.08,
+    "desc": "-8% mob respawn delay"
+  },
+  {
+    "id": "critChance",
+    "name": "Lucky Tongue",
+    "baseCost": 120,
+    "costGrowth": 1.45,
+    "effectType": "critChance",
+    "effectValue": 0.03,
+    "desc": "+3% crit (2x), capped"
+  },
+  {
+    "id": "offlineRate",
+    "name": "Dream Catch",
+    "baseCost": 100,
+    "costGrowth": 1.4,
+    "effectType": "offlineRate",
+    "effectValue": 0.1,
+    "desc": "+10% offline earnings"
+  },
+  {
+    "id": "tonguePower",
+    "name": "Barbed Tongue",
+    "baseCost": 50,
+    "costGrowth": 1.36,
+    "effectType": "tonguePower",
+    "effectValue": 1,
+    "desc": "+1 click damage to mobs"
+  },
+  {
+    "id": "swampLuck",
+    "name": "Swamp Luck",
+    "baseCost": 90,
+    "costGrowth": 1.4,
+    "effectType": "killGoldMult",
+    "effectValue": 0.08,
+    "desc": "+8% gold from kills"
   }
 ]

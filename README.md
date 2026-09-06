@@ -1,34 +1,43 @@
 # phaser-idle-quest
-
-Vite + TypeScript + Phaser 3 idle/incremental game starter.
+Vite + TypeScript + Phaser 3 idle game. Watercolor frog, tongue attacks, data-driven content.
 
 ## Run
-cd phaser-idle-quest
 npm install
 npm run dev
 
-Open the URL. Click the big left area for gold (you get floating numbers). Buy the upgrade buttons (more floating numbers on purchase). The animated allies on the left will attack the mobs. Prestige when you have enough lifetime gold.
+Tap/click for gold, buy upgrades and allies, prestige when ready.
 
-## What you got (per the plan)
-- Proper Vite + TS + Phaser 3 setup (BootScene, PreloadScene with loading bar + data, GameScene).
-- Floating numbers on clicks and on upgrade purchases (the visual polish you asked for).
-- Modular, heavily commented managers:
-  - UpgradeManager (easy to add more upgrades via data)
-  - AllyManager (the animated "workers" / characters that attack mobs)
-  - PrestigeManager
-  - MobManager (visual mobs that spawn and can be clicked)
-  - FloatingTextManager
-- GameState with save/load + basic offline fast-forward.
-- Data-driven (public/data/*.json) so expansion is mostly editing JSON.
-- Starter idle loop in the spirit of the previous project (clicks, upgrades, animated attacking allies, prestige, mobs, floats).
+## Content pack
 
-## How to expand (exactly as requested)
-- More upgrades: edit public/data/upgrades.json + handle the effect in UpgradeManager + (optionally) the button list becomes dynamic.
-- More workers/allies: add to allies.json. AllyManager spawns the animated character and makes it attack.
-- More prestige layers: extend PrestigeManager + data.
-- More mobs: add to mobs.json. MobManager handles spawning, lifetime, targeting by allies, player clicks for bonus.
-- Everything is commented with "To add X..." notes.
+### Upgrades (8) in public/data/upgrades.json
+clickPower, goldPerSec, allyDamage, spawnRate, critChance, offlineRate, tonguePower, swampLuck
 
-The code is deliberately clean and modular so you can grow it without pain.
+### Allies (4) in public/data/allies.json
+frog (starter tongue), pondHopper 1.2s, bullfrog 4.5s, poisonFrog 2.5s boss bonus
 
-Build with `npm run build`. Preview with `npm run preview`.
+### Mobs (6) in public/data/mobs.json
+gnat, firefly, mosquito, dragonfly, stagBeetle, waspQueen boss
+
+### Prestige layers
+1) Pond shards from lifetime gold (balance.json threshold)
+2) Meta tree 3 nodes: metaClick, metaIdle, metaOffline
+
+Tunables: public/data/balance.json (first prestige ~12-15 min).
+
+## Feel
+K/M/B formatting, floating text, prestige confirm + shards HUD, offline cap + summary modal, scrollable side panel, touch targets, Scale.FIT.
+
+## How to add more
+1. Upgrade: append upgrades.json with effectType handled by UpgradeManager.
+2. Ally: append allies.json (attackSpeed/baseAttack); AllyManager ticks; frog stays in GameScene.
+3. Mob: append mobs.json; optional MOB_VISUAL in GameScene for art.
+4. Meta: append prestige.json meta array.
+5. Balance: edit balance.json.
+
+Keep Vite + Phaser 3 + managers. Do not migrate engines.
+
+## Build
+npm run build
+npm run preview
+
+Browser idle loop only. Not packaged for Steam or mobile app stores.

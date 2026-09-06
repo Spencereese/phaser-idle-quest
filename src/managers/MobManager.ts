@@ -1,58 +1,90 @@
 import { GameState } from '../game/GameState';
 
+export interface MobDef {
+  id: string;
+  name: string;
+  hp: number;
+  gold: number;
+  weight: number;
+  minLifetimeGold: number;
+  isBoss: boolean;
+  spriteKey?: string;
+  bossEvery?: number;
+  desc: string;
+}
+
 /**
- * MobManager
- *
- * VISUAL RESPONSIBILITIES DEPRECATED for the strict spritesheet animation contract.
- *
- * The single current enemy ("the mob") is created, positioned, made interactive,
- * and fully animated (idle / hurt / death) inside GameScene using:
- *   - spritesheet load + this.anims.create + generateFrameNumbers
- *   - sprite.play('mob-xxx')
- *   - sprite.on('animationcomplete', ...)  ← required for returning to idle after hurt
- *     and for destroy/respawn after death completes.
- *
- * No tweens are used for mob hurt, death, or reactions.
- * No old JPGs or multi-mob lifetime/flee system.
- *
- * This class remains instantiated because GameScene still does `new MobManager(...)`
- * and other future systems (data-driven mob types, waves, items on kill, etc.) can
- * live here later without changing the GameState shape or the hero animation code.
- *
- * For the current contract the methods are intentionally minimal / no-op for visuals.
+ * MobManager — data-driven mob selection / scaling helpers.
+ * Visual spawn still owned by GameScene (spritesheet contract).
  */
 export class MobManager {
-  private _scene: Phaser.Scene;
   private gameState: GameState;
+  private defs: MobDef[] = [];
+  private killCount = 0;
 
-  // The liveMobs array and all the old tween-based multi-mob code has been removed.
-  // GameScene owns `currentMob` (singular) and does the spawn / damage / death / respawn.
-
-  constructor(scene: Phaser.Scene, gameState: GameState) {
-    this._scene = scene;
+  constructor(_scene: Phaser.Scene, gameState: GameState) {
     this.gameState = gameState;
-
-    // Retained for future data-driven / multi-mob work. Touch to satisfy noUnused*.
-    void this._scene; void this.gameState;
   }
 
-  // Old multi-mob spawn/update/damage paths are gone.
-  // The current mob is managed directly in GameScene.spawnMob + damageCurrentMob + onMobDeathComplete.
-  // These stubs exist only so existing instantiation and any stray calls don't explode.
-
-  spawnMob(_id?: string) {
-    // No-op. GameScene creates the visual mob sprite + wires its animationcomplete handlers.
+  loadDefs(defs: MobDef[]) {
+    this.defs = defs || [];
   }
 
-  update() {
-    // No-op. No more lifetime flee or multi-mob management.
+  getDefs(): MobDef[] {
+    return this.defs;
   }
 
-  getLiveMobs() {
-    return []; // GameScene does not use this anymore for targeting.
+  getKillCount(): number {
+    return this.killCount;
   }
 
-  damageMob(_mobData: any, _amount: number) {
-    // No-op for the old shape. Real damage goes through GameScene.damageCurrentMob.
+  noteKill() {
+    this.killCount += 1;
+  }
+
+  resetKillCount() {
+    this.killCount = 0;
+  }
+
+  pickMob(forceBoss = false): MobDef {
+    const lg = this.gameState.data.lifetimeGold;
+    const bosses = this.defs.filter(d => d.isBoss);
+    const bossEvery = bosses[0]?.bossEvery || 4;
+
+    if (forceBoss || (this.killCount > 0 && this.killCount % bossEvery === 0)) {
+      if (bosses.length) return bosses[0];
+    }
+
+    const pool = this.defs.filter(d => !d.isBoss && lg >= (d.minLifetimeGold || 0));
+    const use = pool.length ? pool : this.defs.filter(d => !d.isBoss);
+    if (!use.length) {
+      return {
+        id: 'gnat',
+        name: 'Pond Gnat',
+        hp: 10,
+        gold: 4,
+        weight: 1,
+        minLifetimeGold: 0,
+        isBoss: false,
+        desc: 'fallback',
+      };
+    }
+
+    const total = use.reduce((s, m) => s + Math.max(1, m.weight || 1), 0);
+    let roll = Math.random() * total;
+    for (const m of use) {
+      roll -= Math.max(1, m.weight || 1);
+      if (roll <= 0) return m;
+    }
+    return use[use.length - 1];
+  }
+
+  /** Scale HP/gold lightly with prestige multiplier for longer runs. */
+  scaleStats(def: MobDef, prestigeMult: number): { hp: number; gold: number } {
+    const scale = Math.sqrt(Math.max(1, prestigeMult));
+    return {
+      hp: Math.max(1, Math.floor(def.hp * scale)),
+      gold: Math.max(1, Math.floor(def.gold * scale)),
+    };
   }
 }

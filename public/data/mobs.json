@@ -2,37 +2,64 @@
   {
     "id": "gnat",
     "name": "Pond Gnat",
-    "hp": 8,
-    "gold": 3,
-    "spawnCd": 2.5,
-    "lifetime": 18,
-    "desc": "Tiny and annoying. Easy prey for your allies."
+    "hp": 10,
+    "gold": 4,
+    "weight": 40,
+    "minLifetimeGold": 0,
+    "isBoss": false,
+    "desc": "Tiny early prey."
   },
   {
-    "id": "dragonfly",
-    "name": "Dragonfly",
-    "hp": 15,
-    "gold": 6,
-    "spawnCd": 4,
-    "lifetime": 14,
-    "desc": "Fast and shiny. Good for early gold."
+    "id": "firefly",
+    "name": "Firefly",
+    "hp": 18,
+    "gold": 7,
+    "weight": 30,
+    "minLifetimeGold": 25,
+    "isBoss": false,
+    "desc": "Glowing snack."
   },
   {
     "id": "mosquito",
     "name": "Mosquito",
-    "hp": 22,
-    "gold": 7,
-    "spawnCd": 3.2,
-    "lifetime": 16,
-    "desc": "Annoying bloodsucker of the Murky Swamp. 6-frame animated pest."
+    "hp": 28,
+    "gold": 12,
+    "weight": 25,
+    "minLifetimeGold": 80,
+    "isBoss": false,
+    "spriteKey": "mosquito",
+    "desc": "Bloodsucker."
   },
   {
-    "id": "wasp-queen",
+    "id": "dragonfly",
+    "name": "Dragonfly",
+    "hp": 45,
+    "gold": 20,
+    "weight": 18,
+    "minLifetimeGold": 250,
+    "isBoss": false,
+    "desc": "Fast flyer."
+  },
+  {
+    "id": "stagBeetle",
+    "name": "Stag Beetle",
+    "hp": 70,
+    "gold": 35,
+    "weight": 12,
+    "minLifetimeGold": 600,
+    "isBoss": false,
+    "desc": "Armored crunch."
+  },
+  {
+    "id": "waspQueen",
     "name": "Wasp Queen",
-    "hp": 48,
-    "gold": 22,
-    "spawnCd": 5,
-    "lifetime": 22,
-    "desc": "Stage boss. Fierce guardian of the Murky Swamp. Appears as a tougher foe."
+    "hp": 140,
+    "gold": 80,
+    "weight": 0,
+    "minLifetimeGold": 200,
+    "isBoss": true,
+    "spriteKey": "wasp-queen",
+    "bossEvery": 4,
+    "desc": "Stage boss."
   }
 ]

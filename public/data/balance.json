@@ -1,0 +1,14 @@
+{
+  "prestigeMinLifetimeGold": 10000,
+  "lifetimeGoldPerShard": 10000,
+  "multPerShard": 0.08,
+  "offlineCapSeconds": 28800,
+  "baseClickGold": 1,
+  "baseHeroDamage": 4,
+  "heroAttackIntervalMs": 3000,
+  "mobRespawnDelayMs": 600,
+  "critMultiplier": 2.0,
+  "critChanceCap": 0.4,
+  "uiShowAdvancedLifetimeGold": 5,
+  "saveKey": "phaser-idle-quest-save"
+}

@@ -1,8 +1,36 @@
-[
-  {
-    "id": "basic",
-    "name": "Basic Prestige",
-    "cost": 100,
-    "multiplier": 0.05
-  }
-]
+{
+  "shards": {
+    "id": "shards",
+    "name": "Pond Shards",
+    "desc": "Earned on prestige from lifetime gold."
+  },
+  "meta": [
+    {
+      "id": "metaClick",
+      "name": "Eternal Tongue",
+      "cost": 1,
+      "effectType": "clickMult",
+      "effectValue": 0.25,
+      "maxLevel": 10,
+      "desc": "+25% click gold permanently per level"
+    },
+    {
+      "id": "metaIdle",
+      "name": "Still Waters",
+      "cost": 2,
+      "effectType": "goldPerSec",
+      "effectValue": 0.4,
+      "maxLevel": 10,
+      "desc": "+0.4 gold/sec permanently per level"
+    },
+    {
+      "id": "metaOffline",
+      "name": "Deep Slumber",
+      "cost": 2,
+      "effectType": "offlineRate",
+      "effectValue": 0.15,
+      "maxLevel": 10,
+      "desc": "+15% offline rate permanently per level"
+    }
+  ]
+}

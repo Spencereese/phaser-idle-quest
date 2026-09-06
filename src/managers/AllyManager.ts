@@ -1,71 +1,130 @@
 import { GameState } from '../game/GameState';
-import { MobManager } from './MobManager';
 import { FloatingTextManager } from './FloatingTextManager';
 
+export interface AllyDef {
+  id: string;
+  name: string;
+  baseCost: number;
+  baseAttack: number;
+  attackSpeed: number;
+  target: string;
+  desc: string;
+  unlockLifetimeGold?: number;
+  bossBonus?: number;
+}
+
+export type AllyHitCallback = (
+  allyId: string,
+  damage: number,
+  isCrit: boolean
+) => void;
+
 /**
- * AllyManager
- *
- * VISUAL RESPONSIBILITIES DEPRECATED for the strict spritesheet animation contract.
- *
- * The single "hero" (player character) and the current "mob" are now created and animated
- * entirely inside GameScene using:
- *   - this.load.spritesheet
- *   - this.anims.create + this.anims.generateFrameNumbers
- *   - sprite.play(...)
- *   - sprite.on('animationcomplete', ...) for returning to idle after attack/hurt/death
- *   - this.time.addEvent({ delay: 3000, ... }) for the hero auto-attack
- *
- * No tweens are used as the main animation system for the hero or mob.
- * No old JPGs (zephyrribbit, trobble, crow, etc.) are used for hero or mob.
- *
- * This class is kept instantiated (GameScene still creates it) so that any future
- * "recruitable allies / extra party members" system can be re-introduced here without
- * touching GameState or the rest of the managers. For now the methods below are no-ops
- * or minimal data hooks.
- *
- * When you want multiple animated attackers again:
- *   - Load additional spritesheets in PreloadScene
- *   - Add entries in allies.json
- *   - Re-implement addAlly() to spawn extra sprites that also respect the same
- *     animationcomplete + play(idle) rules.
+ * AllyManager — recruitable allies with attack cadences.
+ * Frog hero visuals stay in GameScene; this drives data-driven hit ticks
+ * (including the starter frog count) and recruit purchases.
  */
 export class AllyManager {
   private gameState: GameState;
-  private _scene: Phaser.Scene; // kept for future use
-  private _mobManager: MobManager; // kept for future use
-  private _floatingManager: FloatingTextManager; // kept for future use
+  private floatingManager: FloatingTextManager;
+  private defs: AllyDef[] = [];
+  private timers: Record<string, number> = {};
+  private onHit: AllyHitCallback | null = null;
 
-  constructor(scene: Phaser.Scene, gameState: GameState, mobManager: MobManager, floatingManager: FloatingTextManager) {
-    this._scene = scene;
+  constructor(
+    _scene: Phaser.Scene,
+    gameState: GameState,
+    _mobManager: unknown,
+    floatingManager: FloatingTextManager
+  ) {
     this.gameState = gameState;
-    this._mobManager = mobManager;
-    this._floatingManager = floatingManager;
-
-    // Retained only for future expansion (recruitable allies as additional spritesheets).
-    // Touch them so strict noUnused* checks are happy.
-    void this._scene; void this._mobManager; void this._floatingManager;
-
-    // The hero is created in GameScene (createHero + setupAnimations) using the exact
-    // spritesheet + animationcomplete contract the user specified.
-    // Nothing is spawned here anymore.
-    console.log('[AllyManager] Visuals disabled (hero + current mob now live in GameScene with pure spritesheet anims).');
+    this.floatingManager = floatingManager;
+    void this.floatingManager;
   }
 
-  // Called from the old update path — now a no-op. Hero auto-attack timer lives in GameScene.
-  updateAttacks(_deltaSeconds: number) {
-    // Intentionally empty. The 3-second hero attack + damage is handled by the time event
-    // + animationcomplete in GameScene so we follow the "no tweens for main character anim" rule.
+  loadDefs(defs: AllyDef[]) {
+    this.defs = defs || [];
+    for (const d of this.defs) {
+      if (this.timers[d.id] === undefined) this.timers[d.id] = 0;
+    }
+  }
+
+  getDefs(): AllyDef[] {
+    return this.defs;
+  }
+
+  setHitCallback(cb: AllyHitCallback) {
+    this.onHit = cb;
+  }
+
+  getCount(id: string): number {
+    return this.gameState.data.allies[id] || 0;
+  }
+
+  getCost(id: string): number {
+    const def = this.defs.find(d => d.id === id);
+    if (!def) return 999999;
+    if (def.baseCost <= 0) return 0;
+    const owned = this.getCount(id);
+    return Math.floor(def.baseCost * Math.pow(1.45, owned));
+  }
+
+  canBuy(id: string): boolean {
+    const def = this.defs.find(d => d.id === id);
+    if (!def || def.baseCost <= 0) return false;
+    const unlock = def.unlockLifetimeGold || 0;
+    if (this.gameState.data.lifetimeGold < unlock) return false;
+    return this.gameState.data.gold >= this.getCost(id);
+  }
+
+  buy(id: string): boolean {
+    if (!this.canBuy(id)) return false;
+    const cost = this.getCost(id);
+    this.gameState.data.gold -= cost;
+    this.gameState.data.allies[id] = this.getCount(id) + 1;
+    this.gameState.touchSave();
+    return true;
   }
 
   addAlly(id: string) {
-    this.gameState.data.allies[id] = (this.gameState.data.allies[id] || 0) + 1;
-    // Future: when adding recruitable allies as extra spritesheets, spawn them here
-    // and give them their own idle/attack anims + animationcomplete handlers.
-    console.log('[AllyManager] ally count recorded (visual spawn disabled for current contract):', id);
+    this.gameState.data.allies[id] = this.getCount(id) + 1;
   }
 
   resetAllies() {
-    this.gameState.data.allies = { frog: 1 }; // keep the data shape for saves
-    // Any previously spawned extra ally sprites would be cleaned here in a future implementation.
+    this.gameState.data.allies = { frog: 1 };
+    this.timers = {};
+  }
+
+  /**
+   * Advance ally attack timers. Call from GameScene.update.
+   * damageMult / critChance supplied by UpgradeManager + prestige.
+   */
+  updateAttacks(
+    deltaSeconds: number,
+    damageMult: number,
+    critChance: number,
+    critMult: number,
+    currentIsBoss: boolean
+  ) {
+    if (!this.onHit) return;
+    for (const def of this.defs) {
+      // Starter frog damage/visual stays on GameScene tongue attack to preserve identity.
+      if (def.id === 'frog') continue;
+      const count = this.getCount(def.id);
+      if (count <= 0) continue;
+      const cadence = Math.max(0.35, def.attackSpeed);
+      this.timers[def.id] = (this.timers[def.id] || 0) + deltaSeconds;
+      while (this.timers[def.id] >= cadence) {
+        this.timers[def.id] -= cadence;
+        let dmg = def.baseAttack * count * damageMult;
+        if (currentIsBoss && def.bossBonus) {
+          dmg *= 1 + def.bossBonus;
+        }
+        const isCrit = Math.random() < critChance;
+        if (isCrit) dmg *= critMult;
+        dmg = Math.max(1, Math.floor(dmg));
+        this.onHit(def.id, dmg, isCrit);
+      }
+    }
   }
 }

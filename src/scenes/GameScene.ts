@@ -1,4 +1,4 @@
-﻿import Phaser from 'phaser';
+import Phaser from 'phaser';
 
 import { GameState } from '../game/GameState';
 import { UpgradeManager } from '../managers/UpgradeManager';
@@ -6,12 +6,9 @@ import { AllyManager } from '../managers/AllyManager';
 import { PrestigeManager } from '../managers/PrestigeManager';
 import { MobManager } from '../managers/MobManager';
 import { FloatingTextManager } from '../managers/FloatingTextManager';
+import { formatNumber, formatDuration } from '../utils/formatNumber';
 
-// Central data for mob frame rects. Add new mobs here when user provides measurements.
-// For auto-sizing from proportions: give total W x H for the strip, we can scale the wasp template (which looks good).
-// Or provide exact ranges like for mosquito.
-// ranges: [[left, right], ...] for each of the 6 frames. height per mob (usually 912 or 1008).
-const MOB_FRAME_DATA = {
+const MOB_FRAME_DATA: Record<string, { stripKey: string; height: number; ranges: number[][] }> = {
   mosquito: {
     stripKey: 'mosquito-strip',
     height: 912,
@@ -24,12 +21,15 @@ const MOB_FRAME_DATA = {
   }
 };
 
-/**
- * GameScene - the main scene with the full starter idle loop.
- * Uses the managers for a modular, expandable architecture.
- * Floating numbers on clicks and upgrade buys (the requested polish).
- * Animated allies (the 'workers') that attack mobs.
- */
+const MOB_VISUAL: Record<string, { anim: string; scale: number; tint?: number }> = {
+  gnat: { anim: 'mosquito', scale: 0.28, tint: 0xaaddee },
+  firefly: { anim: 'mosquito', scale: 0.32, tint: 0xffee66 },
+  mosquito: { anim: 'mosquito', scale: 0.38 },
+  dragonfly: { anim: 'mosquito', scale: 0.42, tint: 0x88ffaa },
+  stagBeetle: { anim: 'mosquito', scale: 0.48, tint: 0xcc8866 },
+  waspQueen: { anim: 'wasp-queen', scale: 0.42 },
+};
+
 export class GameScene extends Phaser.Scene {
   private gameState!: GameState;
   private upgradeManager!: UpgradeManager;
@@ -39,25 +39,27 @@ export class GameScene extends Phaser.Scene {
   private floatingTextManager!: FloatingTextManager;
 
   private goldText!: Phaser.GameObjects.Text;
-
-  // === Core of the strict spritesheet animation contract ===
-  // Single player character (hero) + single active enemy (the "current mob").
-  // All character animation is driven exclusively by this.anims.create + generateFrameNumbers
-  // and sprite.on('animationcomplete') handlers. No tweens for hero attack or mob reactions.
+  private gpsText!: Phaser.GameObjects.Text;
+  private prestigeHud!: Phaser.GameObjects.Text;
   private hero!: Phaser.GameObjects.Sprite;
 
-  // The one mob the hero auto-attacks and that the player can click.
-  // When it dies (after its death anim completes) we respawn a fresh one.
   private currentMob: {
     sprite: Phaser.GameObjects.Sprite;
     hp: number;
     maxHp: number;
     goldValue: number;
-    type?: string;
+    type: string;
+    isBoss: boolean;
+    defId: string;
   } | null = null;
 
-  // Simple counter so Wasp Queen (boss) shows up periodically in stage 1-3
-  private bossSpawnCounter: number = 0;
+  private panelContainer!: Phaser.GameObjects.Container;
+  private panelMaskShape!: Phaser.GameObjects.Graphics;
+  private panelScroll = 0;
+  private panelContentH = 0;
+  private panelViewH = 420;
+  private modalOpen = false;
+  private gpsAcc = 0;
 
   constructor() {
     super({ key: 'Game' });
@@ -68,23 +70,24 @@ export class GameScene extends Phaser.Scene {
 
     this.gameState = new GameState();
     const loaded = this.gameState.load();
-    if (loaded) {
-      const delta = (Date.now() - this.gameState.data.lastSaveTime) / 1000;
-      if (delta > 5) this.gameState.fastForward(delta);
-    }
 
     this.floatingTextManager = new FloatingTextManager(this);
     this.upgradeManager = new UpgradeManager(this, this.gameState);
-    // Managers are still instantiated for gold, upgrades, prestige, floating, and future expansion.
-    // Their old visual responsibilities (AllyManager frog + multi MobManager bugs + all tweens) have been removed
-    // per the strict spritesheet + animationcomplete contract. See cleanup in the manager files.
     this.mobManager = new MobManager(this, this.gameState);
     this.allyManager = new AllyManager(this, this.gameState, this.mobManager, this.floatingTextManager);
-    // allyManager is kept (instantiated) for future recruitable allies. Touch to satisfy strict unused check.
-    void this.allyManager;
     this.prestigeManager = new PrestigeManager(this, this.gameState);
 
-    // Register frames for all defined mobs (using the module-level MOB_FRAME_DATA)
+    const upgrades = (this.cache.json.get('upgrades') || []) as any[];
+    const allies = (this.cache.json.get('allies') || []) as any[];
+    const mobs = (this.cache.json.get('mobs') || []) as any[];
+    const prestigeData = this.cache.json.get('prestige') || {};
+    const balance = this.cache.json.get('balance') || {};
+
+    this.upgradeManager.loadDefs(upgrades);
+    this.allyManager.loadDefs(allies);
+    this.mobManager.loadDefs(mobs);
+    this.prestigeManager.loadConfig(balance, (prestigeData as any).meta || []);
+
     Object.keys(MOB_FRAME_DATA).forEach(type => {
       const data = MOB_FRAME_DATA[type];
       if (this.textures.exists(data.stripKey)) {
@@ -97,84 +100,83 @@ export class GameScene extends Phaser.Scene {
       }
     });
 
-    // Stage 1 - Murky Swamp background (artist-provided)
     const bg = this.add.image(width / 2, height / 2, 'bg-murky-swamp-1');
     bg.setDisplaySize(width, height);
     bg.setAlpha(0.92);
     bg.setDepth(-20);
-
     this.add.rectangle(width / 2, height / 2, width, height, 0x0a1220, 0.22).setDepth(-15);
 
-    // Invisible click zone on the right side for passive gold income (separate from clicking the mob itself).
-    // Kept for the existing "help the hero" income loop. No label, no box.
-    const clickZone = this.add.zone(width * 0.62, height * 0.52, 340, 320)
+    // Touch-friendly click zone (passive gold)
+    const clickZone = this.add.zone(width * 0.58, height * 0.52, 360, 340)
       .setOrigin(0.5)
       .setInteractive({ useHandCursor: true });
-
     clickZone.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      if (this.modalOpen) return;
       this.onMainClick(pointer.x, pointer.y);
     });
 
-    // Large gold counter top-right (preserved from previous requests).
-    this.goldText = this.add.text(width - 30, 32, '0', {
-      fontSize: '42px',
-      color: '#ffdd66',
-      fontStyle: 'bold',
-      stroke: '#000000',
-      strokeThickness: 4
+    this.goldText = this.add.text(width - 16, 28, '0', {
+      fontSize: '36px', color: '#ffdd66', fontStyle: 'bold', stroke: '#000000', strokeThickness: 4
     }).setOrigin(1, 0.5).setDepth(100);
-
-    this.add.text(width - 30, 8, 'GOLD', {
-      fontSize: '12px',
-      color: '#ccaa55',
-      fontStyle: 'bold',
-      letterSpacing: 1
+    this.add.text(width - 16, 6, 'GOLD', {
+      fontSize: '11px', color: '#ccaa55', fontStyle: 'bold'
     }).setOrigin(1, 0).setDepth(100);
 
-    // === HERO + MOB SETUP (Stage 1 Murky Swamp art) ===
-    // Hero: using artist "Base/base-1" (large painted hero pose for stage 1).
-    // We support a couple extra base images for light pose variation on attack.
-    // Mob: mosquito (6-frame: 1-2 idle, 3-4 hit, 5-6 death) + Wasp Queen as boss.
+    this.gpsText = this.add.text(width - 16, 52, '0/s', {
+      fontSize: '12px', color: '#99ddaa'
+    }).setOrigin(1, 0).setDepth(100);
+
+    this.prestigeHud = this.add.text(16, 8, '', {
+      fontSize: '12px', color: '#ffaaee', stroke: '#000', strokeThickness: 2
+    }).setDepth(100);
+
     this.setupAnimations();
     this.createHero();
-    this.spawnMob(); // starts with mosquito; queen appears as boss periodically
+    this.spawnMob();
 
-    // === MINIMAL HUD (preserved) ===
-    const showAdvancedUI = this.gameState.data.lifetimeGold > 8;
+    this.allyManager.setHitCallback((allyId, damage, isCrit) => {
+      void allyId;
+      this.damageCurrentMob(damage, false, isCrit);
+    });
 
-    if (showAdvancedUI) {
-      this.createUpgradeButtons(width, height);
-
-      const prestigeBtn = this.add.text(width - 120, 70, 'PRESTIGE', {
-        fontSize: '16px',
-        color: '#ff88cc',
-        backgroundColor: '#331133',
-        padding: { x: 10, y: 4 }
-      }).setOrigin(0.5).setInteractive({ useHandCursor: true }).setDepth(100);
-
-      prestigeBtn.on('pointerdown', () => {
-        if (this.prestigeManager.canPrestige()) {
-          this.prestigeManager.prestige();
-          this.floatingTextManager.spawn(width - 120, 95, 'PRESTIGE!', '#ff88ff');
-          this.updateGoldDisplay();
-          // After prestige we still want a mob present
-          if (!this.currentMob) this.spawnMob();
-        } else {
-          this.floatingTextManager.spawn(width - 120, 95, 'Need more lifetime gold', '#ff6666');
+    const bal = this.prestigeManager.getBalance();
+    if (this.gameState.data.lifetimeGold >= bal.uiShowAdvancedLifetimeGold) {
+      this.createSidePanel(width, height);
+      this.createPrestigeButton(width);
+    } else {
+      this.add.text(width * 0.5, height * 0.92, 'tap the enemy or wait for tongue attacks', {
+        fontSize: '13px', color: '#aaccdd'
+      }).setOrigin(0.5).setAlpha(0.4).setDepth(50);
+      // Reveal panel once player earns a bit
+      this.time.addEvent({
+        delay: 1000,
+        loop: true,
+        callback: () => {
+          if (!this.panelContainer && this.gameState.data.lifetimeGold >= bal.uiShowAdvancedLifetimeGold) {
+            this.createSidePanel(width, height);
+            this.createPrestigeButton(width);
+          }
         }
       });
     }
 
-    if (!showAdvancedUI) {
-      this.add.text(width * 0.5, height * 0.92, 'click the enemy or wait for the hero to attack', {
-        fontSize: '13px',
-        color: '#aaccdd'
-      }).setOrigin(0.5).setAlpha(0.35).setDepth(50);
+    if (loaded) {
+      const rawDelta = (Date.now() - this.gameState.data.lastSaveTime) / 1000;
+      const cap = bal.offlineCapSeconds;
+      const capped = Math.min(Math.max(0, rawDelta), cap);
+      if (capped > 5) {
+        const gps = this.computeGoldPerSec();
+        const offlineMult = this.upgradeManager.getOfflineRateBonus(
+          this.prestigeManager.getMetaBonus('offlineRate')
+        );
+        const earned = this.gameState.fastForward(capped, gps, offlineMult);
+        this.showOfflineModal(capped, earned, rawDelta > cap);
+      }
     }
 
     this.updateGoldDisplay();
+    this.updatePrestigeHud();
 
-    // Periodic save (unchanged)
     this.time.addEvent({
       delay: 15000,
       loop: true,
@@ -183,170 +185,399 @@ export class GameScene extends Phaser.Scene {
         this.gameState.save();
       }
     });
-
-    console.log('[GameScene] Ready - hero (frog) and mob using runtime canvas drawing in the whimsical watercolor style (no file assets for characters).');
   }
 
-  update(_time: number, _delta: number) {
-    // The hero auto-attack is driven by a time.addEvent (exact 3s as required).
-    // Mob lifetime/flee logic has been removed; a mob only leaves when its death animation completes.
-    // We keep a very light update in case other managers need delta in the future.
+  update(_time: number, delta: number) {
+    if (this.modalOpen) return;
+    const dt = delta / 1000;
+    const bal = this.prestigeManager.getBalance();
+    const dmgMult =
+      this.upgradeManager.getAllyDamageMultiplier() * this.prestigeManager.getCurrentMultiplier();
+    const crit = this.upgradeManager.getCritChance(bal.critChanceCap);
+    this.allyManager.updateAttacks(
+      dt,
+      dmgMult,
+      crit,
+      bal.critMultiplier,
+      !!(this.currentMob && this.currentMob.isBoss)
+    );
+
+    const gps = this.computeGoldPerSec();
+    if (gps > 0) {
+      this.gpsAcc += gps * dt;
+      if (this.gpsAcc >= 1) {
+        const add = Math.floor(this.gpsAcc);
+        this.gpsAcc -= add;
+        this.gameState.data.gold += add;
+        this.gameState.data.lifetimeGold += add;
+        this.updateGoldDisplay();
+      }
+    }
+  }
+
+  private computeGoldPerSec(): number {
+    const metaIdle = this.prestigeManager.getMetaBonus('goldPerSec');
+    return (
+      this.upgradeManager.getGoldPerSec(metaIdle) * this.prestigeManager.getCurrentMultiplier()
+    );
   }
 
   private onMainClick(x: number, y: number) {
-    // Passive gold from clicking the general area (separate mechanic from clicking the mob sprite for damage).
-    const mult = this.upgradeManager.getClickMultiplier();
-    const amount = Math.max(1, Math.floor(1 * mult));
+    const bal = this.prestigeManager.getBalance();
+    const metaClick = this.prestigeManager.getMetaBonus('clickMult');
+    const mult =
+      this.upgradeManager.getClickMultiplier(metaClick) *
+      this.prestigeManager.getCurrentMultiplier();
+    let amount = Math.max(1, Math.floor(bal.baseClickGold * mult));
+    const crit = this.upgradeManager.getCritChance(bal.critChanceCap);
+    let isCrit = false;
+    if (Math.random() < crit) {
+      amount = Math.floor(amount * bal.critMultiplier);
+      isCrit = true;
+    }
     this.gameState.data.gold += amount;
     this.gameState.data.lifetimeGold += amount;
     this.gameState.touchSave();
     this.updateGoldDisplay();
-    this.floatingTextManager.spawn(x, y, '+' + amount, '#ffdd66');
-  }
+    this.floatingTextManager.spawn(x, y, (isCrit ? 'CRIT +' : '+') + formatNumber(amount), isCrit ? '#ff66ff' : '#ffdd66');
 
-  private createUpgradeButtons(screenWidth: number, _screenHeight: number) {
-    const startY = 120;
-    // The "allyDamage" label is legacy; treat as hero power for now. Easy to relabel or data-drive later.
-    const upgrades = [
-      { id: 'clickPower', name: 'Stronger Clicks', cost: 10 },
-      { id: 'heroDamage', name: 'Hero Power', cost: 25 },
-    ];
-
-    upgrades.forEach((upg, i) => {
-      const btnY = startY + i * 44;
-      const btnX = screenWidth - 100;
-      const container = this.add.container(btnX, btnY);
-
-      const bg = this.add.graphics()
-        .fillStyle(0x334455)
-        .fillRoundedRect(-80, -18, 160, 36, 6)
-        .lineStyle(2, 0x88aaff)
-        .strokeRoundedRect(-80, -18, 160, 36, 6);
-
-      const label = this.add.text(0, -4, upg.name, { fontSize: '13px', color: '#fff' }).setOrigin(0.5);
-      const cost = this.add.text(0, 12, 'Cost: ' + upg.cost, { fontSize: '11px', color: '#ffdd88' }).setOrigin(0.5);
-
-      container.add([bg, label, cost]);
-      container.setSize(160, 36);
-      container.setInteractive({ useHandCursor: true });
-
-      container.on('pointerdown', () => {
-        if (this.gameState.data.gold >= upg.cost) {
-          this.gameState.data.gold -= upg.cost;
-          this.upgradeManager.buy(upg.id);
-          this.updateGoldDisplay();
-          this.floatingTextManager.spawn(container.x, container.y - 22, 'BOUGHT!', '#88ffaa');
-        } else {
-          this.floatingTextManager.spawn(container.x, container.y - 22, 'Need gold', '#ff6666');
-        }
-      });
-
-      container.on('pointerover', () => container.setScale(1.05));
-      container.on('pointerout', () => container.setScale(1.0));
-    });
+    // Also chip the mob with tonguePower on area click
+    const tongue = this.upgradeManager.getTonguePower();
+    if (tongue > 0 && this.currentMob) {
+      this.damageCurrentMob(tongue, true, false);
+    }
   }
 
   private updateGoldDisplay() {
-    this.goldText.setText(String(Math.floor(this.gameState.data.gold)));
+    this.goldText.setText(formatNumber(this.gameState.data.gold));
+    if (this.gpsText) {
+      this.gpsText.setText(formatNumber(this.computeGoldPerSec(), 1) + '/s');
+    }
   }
 
-  // ============================================================
-  // STRICT SPRITESHEET + ANIMATIONCOMPLETE CONTRACT (the core)
-  // ============================================================
+  private updatePrestigeHud() {
+    const p = this.gameState.data.prestige;
+    this.prestigeHud.setText(
+      'Shards ' + formatNumber(p.shards) + '  |  x' + p.multiplier.toFixed(2)
+    );
+  }
 
-  /**
-   * Stage 1 animations (Murky Swamp)
-   * Hero uses large painted "base" images (no traditional small frames yet).
-   * Mobs now use the artist's 6-frame layout: 0-1 idle, 2-3 hurt, 4-5 death.
-   */
+  private createPrestigeButton(width: number) {
+    const prestigeBtn = this.add.text(width - 90, 78, 'PRESTIGE', {
+      fontSize: '14px',
+      color: '#ff88cc',
+      backgroundColor: '#331133',
+      padding: { x: 10, y: 5 }
+    }).setOrigin(0.5).setInteractive({ useHandCursor: true }).setDepth(100);
+
+    prestigeBtn.on('pointerdown', () => {
+      if (this.modalOpen) return;
+      if (!this.prestigeManager.canPrestige()) {
+        const need = this.prestigeManager.getBalance().prestigeMinLifetimeGold;
+        this.floatingTextManager.spawn(
+          width - 90,
+          105,
+          'Need ' + formatNumber(need) + ' lifetime',
+          '#ff6666'
+        );
+        return;
+      }
+      this.showPrestigeConfirm();
+    });
+  }
+
+  private createSidePanel(screenWidth: number, screenHeight: number) {
+    const panelX = screenWidth - 108;
+    const panelY = 110;
+    this.panelViewH = Math.min(420, screenHeight - 130);
+
+    // Background
+    const bg = this.add.graphics().setDepth(80);
+    bg.fillStyle(0x101828, 0.82);
+    bg.fillRoundedRect(panelX - 96, panelY - 8, 192, this.panelViewH + 16, 8);
+    bg.lineStyle(2, 0x6688aa, 0.9);
+    bg.strokeRoundedRect(panelX - 96, panelY - 8, 192, this.panelViewH + 16, 8);
+
+    this.panelContainer = this.add.container(panelX, panelY).setDepth(90);
+
+    this.panelMaskShape = this.add.graphics().setDepth(89);
+    this.panelMaskShape.fillStyle(0xffffff);
+    this.panelMaskShape.fillRect(panelX - 96, panelY, 192, this.panelViewH);
+    const mask = this.panelMaskShape.createGeometryMask();
+    this.panelContainer.setMask(mask);
+    this.panelMaskShape.setVisible(false);
+
+    this.rebuildPanelContent();
+
+    // Scroll hit area
+    const scrollZone = this.add.zone(panelX, panelY + this.panelViewH / 2, 192, this.panelViewH)
+      .setInteractive()
+      .setDepth(95);
+    this.input.setDraggable(scrollZone as any);
+
+    let lastY = 0;
+    scrollZone.on('pointerdown', (p: Phaser.Input.Pointer) => { lastY = p.y; });
+    scrollZone.on('pointermove', (p: Phaser.Input.Pointer) => {
+      if (!p.isDown) return;
+      const dy = p.y - lastY;
+      lastY = p.y;
+      this.scrollPanel(dy);
+    });
+    this.input.on('wheel', (_p: any, _gos: any, _dx: number, dy: number) => {
+      this.scrollPanel(-dy * 0.35);
+    });
+  }
+
+  private scrollPanel(dy: number) {
+    if (!this.panelContainer) return;
+    const maxScroll = Math.max(0, this.panelContentH - this.panelViewH);
+    this.panelScroll = Phaser.Math.Clamp(this.panelScroll + dy, -maxScroll, 0);
+    this.panelContainer.y = 110 + this.panelScroll;
+  }
+
+  private rebuildPanelContent() {
+    if (!this.panelContainer) return;
+    this.panelContainer.removeAll(true);
+    let y = 8;
+
+    const addHeader = (title: string) => {
+      const t = this.add.text(0, y, title, { fontSize: '12px', color: '#88ccee', fontStyle: 'bold' }).setOrigin(0.5, 0);
+      this.panelContainer.add(t);
+      y += 22;
+    };
+
+    const addButton = (label: string, sub: string, onClick: () => void) => {
+      const container = this.add.container(0, y + 18);
+      const g = this.add.graphics();
+      g.fillStyle(0x243044, 1);
+      g.fillRoundedRect(-88, -18, 176, 36, 6);
+      g.lineStyle(1, 0x7799bb, 1);
+      g.strokeRoundedRect(-88, -18, 176, 36, 6);
+      const l1 = this.add.text(0, -6, label, { fontSize: '11px', color: '#ffffff' }).setOrigin(0.5);
+      const l2 = this.add.text(0, 10, sub, { fontSize: '10px', color: '#ffdd88' }).setOrigin(0.5);
+      container.add([g, l1, l2]);
+      container.setSize(176, 36);
+      container.setInteractive(
+        new Phaser.Geom.Rectangle(-88, -18, 176, 36),
+        Phaser.Geom.Rectangle.Contains
+      );
+      container.on('pointerdown', () => {
+        if (this.modalOpen) return;
+        onClick();
+        this.rebuildPanelContent();
+        this.updateGoldDisplay();
+        this.updatePrestigeHud();
+      });
+      this.panelContainer.add(container);
+      y += 42;
+    };
+
+    addHeader('UPGRADES');
+    for (const def of this.upgradeManager.getDefs()) {
+      const lvl = this.upgradeManager.getLevel(def.id);
+      const cost = this.upgradeManager.getCost(def.id);
+      addButton(
+        def.name + ' Lv' + lvl,
+        formatNumber(cost) + 'g',
+        () => {
+          if (this.upgradeManager.buy(def.id)) {
+            this.floatingTextManager.spawn(this.cameras.main.width - 108, 200, 'BOUGHT!', '#88ffaa');
+          } else {
+            this.floatingTextManager.spawn(this.cameras.main.width - 108, 200, 'Need gold', '#ff6666');
+          }
+        }
+      );
+    }
+
+    addHeader('ALLIES');
+    for (const def of this.allyManager.getDefs()) {
+      const count = this.allyManager.getCount(def.id);
+      if (def.baseCost <= 0) {
+        const t = this.add.text(0, y, def.name + ' x' + count + ' (starter)', {
+          fontSize: '11px', color: '#aaddaa'
+        }).setOrigin(0.5, 0);
+        this.panelContainer.add(t);
+        y += 20;
+        continue;
+      }
+      const unlock = def.unlockLifetimeGold || 0;
+      if (this.gameState.data.lifetimeGold < unlock) {
+        const t = this.add.text(0, y, def.name + ' (lock ' + formatNumber(unlock) + ')', {
+          fontSize: '10px', color: '#778899'
+        }).setOrigin(0.5, 0);
+        this.panelContainer.add(t);
+        y += 18;
+        continue;
+      }
+      addButton(
+        def.name + ' x' + count,
+        formatNumber(this.allyManager.getCost(def.id)) + 'g · ' + def.attackSpeed.toFixed(1) + 's',
+        () => {
+          if (this.allyManager.buy(def.id)) {
+            this.floatingTextManager.spawn(this.cameras.main.width - 108, 260, 'RECRUITED!', '#88ffaa');
+          } else {
+            this.floatingTextManager.spawn(this.cameras.main.width - 108, 260, 'Need gold', '#ff6666');
+          }
+        }
+      );
+    }
+
+    addHeader('META (shards)');
+    for (const def of this.prestigeManager.getMetaDefs()) {
+      const lvl = this.prestigeManager.getMetaLevel(def.id);
+      const cost = this.prestigeManager.getMetaCost(def.id);
+      addButton(
+        def.name + ' Lv' + lvl + '/' + def.maxLevel,
+        cost + ' shards',
+        () => {
+          if (this.prestigeManager.buyMeta(def.id)) {
+            this.floatingTextManager.spawn(this.cameras.main.width - 108, 320, 'META!', '#ff88ff');
+          } else {
+            this.floatingTextManager.spawn(this.cameras.main.width - 108, 320, 'Need shards', '#ff6666');
+          }
+        }
+      );
+    }
+
+    this.panelContentH = y + 12;
+    this.scrollPanel(0);
+  }
+
+  private showOfflineModal(seconds: number, earned: number, capped: boolean) {
+    this.modalOpen = true;
+    const { width, height } = this.cameras.main;
+    const root = this.add.container(width / 2, height / 2).setDepth(200);
+    const dim = this.add.rectangle(0, 0, width, height, 0x000000, 0.65).setInteractive();
+    const box = this.add.rectangle(0, 0, 360, 180, 0x1a2438, 0.96).setStrokeStyle(2, 0x88aacc);
+    const title = this.add.text(0, -60, 'Welcome back', { fontSize: '20px', color: '#ffffff' }).setOrigin(0.5);
+    const body = this.add.text(0, -10,
+      'You were away ' + formatDuration(seconds) + (capped ? ' (capped)' : '') +
+      '\nearned ' + formatNumber(earned) + ' gold',
+      { fontSize: '14px', color: '#ccddee', align: 'center' }
+    ).setOrigin(0.5);
+    const ok = this.add.text(0, 55, 'OK', {
+      fontSize: '16px', color: '#88ffaa', backgroundColor: '#224433', padding: { x: 16, y: 6 }
+    }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    root.add([dim, box, title, body, ok]);
+    ok.on('pointerdown', () => {
+      root.destroy(true);
+      this.modalOpen = false;
+      this.updateGoldDisplay();
+    });
+  }
+
+  private showPrestigeConfirm() {
+    this.modalOpen = true;
+    const { width, height } = this.cameras.main;
+    const shards = this.prestigeManager.previewShards();
+    const nextMult =
+      this.gameState.data.prestige.multiplier +
+      shards * this.prestigeManager.getBalance().multPerShard;
+    const root = this.add.container(width / 2, height / 2).setDepth(200);
+    const dim = this.add.rectangle(0, 0, width, height, 0x000000, 0.65).setInteractive();
+    const box = this.add.rectangle(0, 0, 380, 200, 0x2a1530, 0.96).setStrokeStyle(2, 0xff88cc);
+    const title = this.add.text(0, -70, 'Prestige?', { fontSize: '22px', color: '#ff88cc' }).setOrigin(0.5);
+    const body = this.add.text(0, -15,
+      'Reset run for ' + shards + ' shards\nNew bonus multiplier x' + nextMult.toFixed(2),
+      { fontSize: '14px', color: '#ffe0f0', align: 'center' }
+    ).setOrigin(0.5);
+    const yes = this.add.text(-60, 60, 'YES', {
+      fontSize: '16px', color: '#88ffaa', backgroundColor: '#224433', padding: { x: 14, y: 6 }
+    }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    const no = this.add.text(60, 60, 'NO', {
+      fontSize: '16px', color: '#ffaaaa', backgroundColor: '#442222', padding: { x: 14, y: 6 }
+    }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    root.add([dim, box, title, body, yes, no]);
+
+    no.on('pointerdown', () => {
+      root.destroy(true);
+      this.modalOpen = false;
+    });
+    yes.on('pointerdown', () => {
+      const result = this.prestigeManager.prestige();
+      root.destroy(true);
+      this.modalOpen = false;
+      if (result) {
+        this.allyManager.resetAllies();
+        this.mobManager.resetKillCount();
+        this.floatingTextManager.spawn(width / 2, height * 0.35, 'PRESTIGE +' + result.shards, '#ff88ff');
+        this.floatingTextManager.spawn(width / 2, height * 0.42, 'x' + result.multiplier.toFixed(2), '#ffddff');
+        if (this.currentMob?.sprite) this.currentMob.sprite.destroy();
+        this.currentMob = null;
+        this.spawnMob();
+        if (this.panelContainer) this.rebuildPanelContent();
+        this.updateGoldDisplay();
+        this.updatePrestigeHud();
+        this.gameState.save();
+      }
+    });
+  }
+
   private setupAnimations() {
-    // === Hero (4-frame sequences from your base-N sheets) ===
-    // Using base-1 for now. We can switch texture + re-create anims for mutations later.
     this.anims.create({
       key: 'hero-idle',
       frames: this.anims.generateFrameNumbers('hero-base-1', { start: 0, end: 1 }),
-      frameRate: 3,   // slowed by half
+      frameRate: 3,
       repeat: -1
     });
     this.anims.create({
       key: 'hero-attack',
       frames: this.anims.generateFrameNumbers('hero-base-1', { start: 2, end: 3 }),
-      frameRate: 7,   // slowed by half
+      frameRate: 7,
       repeat: 0
     });
-
-    // Mosquito (regular stage 1 mob) - your 6-frame layout
     this.anims.create({
       key: 'mosquito-idle',
       frames: this.anims.generateFrameNumbers('mosquito-strip', { start: 0, end: 1 }),
-      frameRate: 4,   // slowed by half (from 7)
-      repeat: -1
+      frameRate: 4, repeat: -1
     });
     this.anims.create({
       key: 'mosquito-hurt',
       frames: this.anims.generateFrameNumbers('mosquito-strip', { start: 2, end: 3 }),
-      frameRate: 6,   // slowed by half
-      repeat: 0
+      frameRate: 6, repeat: 0
     });
     this.anims.create({
       key: 'mosquito-death',
       frames: this.anims.generateFrameNumbers('mosquito-strip', { start: 4, end: 5 }),
-      frameRate: 5,   // slowed by half (from 9)
-      repeat: 0
+      frameRate: 5, repeat: 0
     });
-
-    // Wasp Queen (boss)
     this.anims.create({
       key: 'wasp-queen-idle',
       frames: this.anims.generateFrameNumbers('wasp-queen-strip', { start: 0, end: 1 }),
-      frameRate: 3,   // slowed by half
-      repeat: -1
+      frameRate: 3, repeat: -1
     });
     this.anims.create({
       key: 'wasp-queen-hurt',
       frames: this.anims.generateFrameNumbers('wasp-queen-strip', { start: 2, end: 3 }),
-      frameRate: 6,   // slowed by half (from 11)
-      repeat: 0
+      frameRate: 6, repeat: 0
     });
     this.anims.create({
       key: 'wasp-queen-death',
       frames: this.anims.generateFrameNumbers('wasp-queen-strip', { start: 4, end: 5 }),
-      frameRate: 4,   // slowed by half (from 8)
-      repeat: 0
+      frameRate: 4, repeat: 0
     });
   }
 
-  /**
-   * Hero using your 4-frame sequences from base-N.jpg files.
-   * Each base is loaded as a spritesheet. We use the standard idle (0-1) / attack (2-3) contract.
-   */
   private createHero() {
-    const x = 155;
-    const y = 530;
-    // These frames are quite tall (1000px). Scale will need visual tuning.
-    const spriteScale = 0.25;
-
-    this.hero = this.add.sprite(x, y, 'hero-base-1')
-      .setScale(spriteScale)
+    const bal = this.prestigeManager.getBalance();
+    this.hero = this.add.sprite(155, 530, 'hero-base-1')
+      .setScale(0.25)
       .setDepth(10)
       .setOrigin(0.5, 0.7)
       .play('hero-idle');
 
-    // Animation complete listener for attack → back to idle + damage
     this.hero.on('animationcomplete', (anim: Phaser.Animations.Animation) => {
       if (anim.key === 'hero-attack') {
         this.onHeroAttackComplete();
-        if (this.hero && this.hero.active) {
-          this.hero.play('hero-idle');
-        }
+        if (this.hero && this.hero.active) this.hero.play('hero-idle');
       }
     });
 
-    // 3-second auto attack timer
     this.time.addEvent({
-      delay: 3000,
+      delay: bal.heroAttackIntervalMs,
       loop: true,
       callback: () => {
+        if (this.modalOpen) return;
         if (this.currentMob && this.currentMob.sprite && this.currentMob.sprite.active) {
           this.hero.play('hero-attack');
           this.spawnTongueLash();
@@ -355,46 +586,23 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  /**
-   * Quick visual tongue lash that shoots from the frog's mouth toward the current mob.
-   * This guarantees the tongue can "reach outside the box" and look satisfying even if
-   * the spritesheet crop for the attack frame is still a bit conservative.
-   * It is a temporary Graphics object that lives only for the duration of the attack anim.
-   */
   private spawnTongueLash() {
     if (!this.currentMob || !this.currentMob.sprite || !this.currentMob.sprite.active) return;
-
-    const mouthX = this.hero.x + 18;   // approximate mouth offset after scale + origin bias
+    const mouthX = this.hero.x + 18;
     const mouthY = this.hero.y - 8;
-
-    const targetX = this.currentMob.sprite.x - 20; // land near the left side of the mob
+    const targetX = this.currentMob.sprite.x - 20;
     const targetY = this.currentMob.sprite.y - 10;
-
     const tongue = this.add.graphics();
     tongue.setDepth(11);
-
-    // Draw the extended tongue (thick pink + a little highlight)
     tongue.lineStyle(7, 0xf472b6, 0.95);
     tongue.beginPath();
     tongue.moveTo(mouthX, mouthY);
     tongue.lineTo(targetX, targetY);
     tongue.strokePath();
-
-    // Small fly or tip detail
     tongue.fillStyle(0x1e2937, 1);
     tongue.fillCircle(targetX, targetY, 3.5);
-
-    // Subtle motion/whisker lines
-    tongue.lineStyle(1.5, 0xfb7185, 0.35);
-    tongue.beginPath();
-    tongue.moveTo(mouthX + 12, mouthY - 6);
-    tongue.lineTo(targetX - 8, targetY - 10);
-    tongue.strokePath();
-
-    // Retract + cleanup shortly after (attack anim is fast ~0.14s)
     this.time.delayedCall(160, () => {
       if (tongue && tongue.active) {
-        // quick shrink tween feel via alpha + scale around the mouth
         this.tweens.add({
           targets: tongue,
           alpha: 0,
@@ -405,131 +613,134 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  /**
-   * Spawn / respawn the current mob (Stage 1: Mosquito regular / Wasp Queen boss).
-   * Uses the artist's 6-frame sheets (0-1 idle, 2-3 hurt, 4-5 death).
-   */
   private spawnMob(forceBoss = false) {
     const { width, height } = this.cameras.main;
+    const def = this.mobManager.pickMob(forceBoss);
+    const visual = MOB_VISUAL[def.id] || MOB_VISUAL.mosquito;
+    const animBase = visual.anim;
+    const stats = this.mobManager.scaleStats(def, this.prestigeManager.getCurrentMultiplier());
 
-    const isBoss = forceBoss || (this.bossSpawnCounter > 0 && this.bossSpawnCounter % 3 === 0);
-    const mobKey = isBoss ? 'wasp-queen' : 'mosquito';
-    const mobName = isBoss ? 'Wasp Queen' : 'Mosquito';
+    const frameDataKey = animBase;
+    const data = MOB_FRAME_DATA[frameDataKey];
+    const textureKey = data ? data.stripKey : 'mosquito-strip';
 
-    // Scale tuned for the large painted mob sheets
-    const spriteScale = isBoss ? 0.42 : 0.38;
-    const x = width * 0.68;
-    const y = height * 0.56;
-
-    const data = MOB_FRAME_DATA[mobKey];
-    const textureKey = data ? data.stripKey : mobKey;
-    const sprite = this.add.sprite(x, y, textureKey)
-      .setScale(spriteScale)
+    const sprite = this.add.sprite(width * 0.68, height * 0.56, textureKey)
+      .setScale(visual.scale)
       .setDepth(12)
       .setInteractive({ useHandCursor: true })
       .setFrame(0)
-      .play(`${mobKey}-idle`);
+      .play(animBase + '-idle');
 
-    // Click to damage
+    if (visual.tint) sprite.setTint(visual.tint);
+
     sprite.on('pointerdown', () => {
-      this.damageCurrentMob(4, true);
+      if (this.modalOpen) return;
+      const bal = this.prestigeManager.getBalance();
+      const tongue = this.upgradeManager.getTonguePower();
+      const base = bal.baseHeroDamage + tongue;
+      const metaClick = this.prestigeManager.getMetaBonus('clickMult');
+      const mult = this.upgradeManager.getClickMultiplier(metaClick);
+      let dmg = Math.max(1, Math.floor(base * mult));
+      let isCrit = false;
+      const crit = this.upgradeManager.getCritChance(bal.critChanceCap);
+      if (Math.random() < crit) {
+        dmg = Math.floor(dmg * bal.critMultiplier);
+        isCrit = true;
+      }
+      this.damageCurrentMob(dmg, true, isCrit);
     });
 
-    // Animation complete handling for the 6-frame contract
     sprite.on('animationcomplete', (anim: Phaser.Animations.Animation) => {
       if (!this.currentMob || this.currentMob.sprite !== sprite) return;
-
-      const hurtKey = `${mobKey}-hurt`;
-      const deathKey = `${mobKey}-death`;
-      const idleKey = `${mobKey}-idle`;
-
-      if (anim.key === hurtKey) {
-        if (this.currentMob.hp > 0 && sprite.active) {
-          sprite.play(idleKey);
-        }
-      } else if (anim.key === deathKey) {
+      if (anim.key === animBase + '-hurt') {
+        if (this.currentMob.hp > 0 && sprite.active) sprite.play(animBase + '-idle');
+      } else if (anim.key === animBase + '-death') {
         this.onMobDeathComplete();
       }
     });
 
-    // Base stats (overridden for boss)
-    let hp = 22;
-    let gold = 7;
-    if (isBoss) {
-      hp = 48;
-      gold = 22;
-    }
-
     this.currentMob = {
       sprite,
-      hp,
-      maxHp: hp,
-      goldValue: gold,
-      type: mobKey
+      hp: stats.hp,
+      maxHp: stats.hp,
+      goldValue: stats.gold,
+      type: animBase,
+      isBoss: !!def.isBoss,
+      defId: def.id,
     };
-
-    console.log(`[GameScene] Spawned ${mobName} (type=${mobKey})`);
   }
 
   private onHeroAttackComplete() {
     if (!this.currentMob) return;
-    const damage = this.currentMob.type === 'wasp-queen' ? 5 : 4;
-    this.damageCurrentMob(damage, false);
+    const bal = this.prestigeManager.getBalance();
+    const dmgMult = this.upgradeManager.getAllyDamageMultiplier();
+    let damage = Math.max(
+      1,
+      Math.floor(bal.baseHeroDamage * dmgMult * this.prestigeManager.getCurrentMultiplier())
+    );
+    const crit = this.upgradeManager.getCritChance(bal.critChanceCap);
+    let isCrit = false;
+    if (Math.random() < crit) {
+      damage = Math.floor(damage * bal.critMultiplier);
+      isCrit = true;
+    }
+    this.damageCurrentMob(damage, false, isCrit);
   }
 
-  /**
-   * Damage the current mob (hero auto-attack or player click).
-   * Uses the correct hurt/death animation keys based on mob type (6-frame contract).
-   */
-  private damageCurrentMob(amount: number, _fromClick = false) {
+  private damageCurrentMob(amount: number, _fromClick = false, isCrit = false) {
     if (!this.currentMob || !this.currentMob.sprite || !this.currentMob.sprite.active) return;
-
     this.currentMob.hp -= amount;
-
     const s = this.currentMob.sprite;
-    const type = this.currentMob.type || 'mosquito';
-    const hurtKey = `${type}-hurt`;
-    const deathKey = `${type}-death`;
+    const type = this.currentMob.type;
+    const hurtKey = type + '-hurt';
+    const deathKey = type + '-death';
 
-    this.floatingTextManager.spawn(s.x, s.y - 28, String(amount), '#ff5555');
+    this.floatingTextManager.spawn(
+      s.x,
+      s.y - 28,
+      (isCrit ? 'CRIT ' : '') + String(amount),
+      isCrit ? '#ff66ff' : '#ff5555'
+    );
 
     if (this.currentMob.hp <= 0) {
-      if (this.anims.exists(deathKey)) {
-        s.play(deathKey);
-      } else {
-        // fallback for safety
+      if (this.anims.exists(deathKey)) s.play(deathKey);
+      else {
         s.destroy();
         this.onMobDeathComplete();
       }
-    } else {
-      if (this.anims.exists(hurtKey)) {
-        s.play(hurtKey);
-      }
+    } else if (this.anims.exists(hurtKey)) {
+      s.play(hurtKey);
     }
   }
 
   private onMobDeathComplete() {
     if (!this.currentMob) return;
-
-    const gold = this.currentMob.goldValue || 5;
+    let gold = this.currentMob.goldValue || 5;
+    gold = Math.floor(gold * this.upgradeManager.getKillGoldMultiplier() * this.prestigeManager.getCurrentMultiplier());
     this.gameState.data.gold += gold;
     this.gameState.data.lifetimeGold += gold;
     this.updateGoldDisplay();
+    this.floatingTextManager.spawn(
+      this.currentMob.sprite.x,
+      this.currentMob.sprite.y - 50,
+      '+' + formatNumber(gold),
+      '#ffdd66'
+    );
 
     const s = this.currentMob.sprite;
     if (s && s.active) s.destroy();
-
-    const wasBoss = this.currentMob.type === 'wasp-queen';
-
+    const wasBoss = this.currentMob.isBoss;
     this.currentMob = null;
+    this.mobManager.noteKill();
 
-    // Boss counter for Wasp Queen appearances (stage 1-3 boss feel)
-    this.bossSpawnCounter = (this.bossSpawnCounter || 0) + 1;
+    const bal = this.prestigeManager.getBalance();
+    const spawnBonus = this.upgradeManager.getSpawnRateBonus();
+    const delay = Math.max(120, Math.floor(bal.mobRespawnDelayMs * (1 - Math.min(0.6, spawnBonus))));
 
-    // Respawn. Occasionally force a Wasp Queen as the "boss"
-    const forceBoss = wasBoss ? false : (this.bossSpawnCounter % 3 === 0);
-    this.spawnMob(forceBoss);
+    this.time.delayedCall(delay, () => {
+      const forceBoss = wasBoss ? false : false;
+      this.spawnMob(forceBoss);
+      if (this.panelContainer) this.rebuildPanelContent();
+    });
   }
-
-  // Legacy procedural generators removed (real artist assets for Stage 1 Murky Swamp are wired in Preload + GameScene).
 }
