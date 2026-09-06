@@ -22,6 +22,8 @@ export interface BalanceConfig {
   critMultiplier: number;
   critChanceCap: number;
   uiShowAdvancedLifetimeGold: number;
+  clickSoftCapCps: number;
+  clickSoftCapFactor: number;
 }
 
 export class PrestigeManager {
@@ -43,6 +45,8 @@ export class PrestigeManager {
       critMultiplier: 2,
       critChanceCap: 0.4,
       uiShowAdvancedLifetimeGold: 5,
+      clickSoftCapCps: 2,
+      clickSoftCapFactor: 0.2,
     };
   }
 
@@ -133,4 +137,5 @@ export class PrestigeManager {
     return total;
   }
 }
+
 

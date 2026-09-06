@@ -1,4 +1,4 @@
-{
+﻿{
   "prestigeMinLifetimeGold": 50000,
   "lifetimeGoldPerShard": 50000,
   "multPerShard": 0.08,
@@ -10,5 +10,7 @@
   "critMultiplier": 2.0,
   "critChanceCap": 0.4,
   "uiShowAdvancedLifetimeGold": 5,
+  "clickSoftCapCps": 2,
+  "clickSoftCapFactor": 0.2,
   "saveKey": "phaser-idle-quest-save"
 }

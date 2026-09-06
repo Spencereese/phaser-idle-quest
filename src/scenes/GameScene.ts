@@ -8,6 +8,7 @@ import { MobManager } from '../managers/MobManager';
 import type { MobDef, MobPhaseDef } from '../managers/MobManager';
 import { FloatingTextManager } from '../managers/FloatingTextManager';
 import { formatNumber, formatDuration } from '../utils/formatNumber';
+import { clickIncomeScale } from '../utils/clickSoftCap';
 
 /** Shared 1792x1008 strip cuts (matches Wasp-Queen). */
 const MOB_STRIP_1792_RANGES: number[][] = [
@@ -175,6 +176,7 @@ export class GameScene extends Phaser.Scene {
   private bossPhaseText: Phaser.GameObjects.Text | null = null;
   private bossHpLabel: Phaser.GameObjects.Text | null = null;
   private sessionQueenKills = 0;
+  private recentClickTimes: number[] = [];
 
   constructor() {
     super({ key: 'Game' });
@@ -338,13 +340,27 @@ export class GameScene extends Phaser.Scene {
     );
   }
 
+  /** Rolling 1s CPS softcap for click gold/damage (heavy clicker polish). */
+  private noteClickIncomeScale(): number {
+    const bal = this.prestigeManager.getBalance();
+    const now = this.time.now;
+    this.recentClickTimes.push(now);
+    this.recentClickTimes = this.recentClickTimes.filter((t) => now - t <= 1000);
+    return clickIncomeScale(
+      this.recentClickTimes.length,
+      bal.clickSoftCapCps ?? 2,
+      bal.clickSoftCapFactor ?? 1
+    );
+  }
+
   private onMainClick(x: number, y: number) {
     const bal = this.prestigeManager.getBalance();
+    const softScale = this.noteClickIncomeScale();
     const metaClick = this.prestigeManager.getMetaBonus('clickMult');
     const mult =
       this.upgradeManager.getClickMultiplier(metaClick) *
       this.prestigeManager.getCurrentMultiplier();
-    let amount = Math.max(1, Math.floor(bal.baseClickGold * mult));
+    let amount = Math.max(1, Math.floor(bal.baseClickGold * mult * softScale));
     const crit = this.upgradeManager.getCritChance(bal.critChanceCap);
     let isCrit = false;
     if (Math.random() < crit) {
@@ -357,10 +373,10 @@ export class GameScene extends Phaser.Scene {
     this.updateGoldDisplay();
     this.floatingTextManager.spawn(x, y, (isCrit ? 'CRIT +' : '+') + formatNumber(amount), isCrit ? '#ff66ff' : '#ffdd66');
 
-    // Also chip the mob with tonguePower on area click
+    // Also chip the mob with tonguePower on area click (same softcap)\r
     const tongue = this.upgradeManager.getTonguePower();
     if (tongue > 0 && this.currentMob) {
-      this.damageCurrentMob(tongue, true, false);
+      this.damageCurrentMob(Math.max(1, Math.floor(tongue * softScale)), true, false);
     }
   }
 
@@ -1078,11 +1094,12 @@ export class GameScene extends Phaser.Scene {
     sprite.on('pointerdown', () => {
       if (this.modalOpen) return;
       const bal = this.prestigeManager.getBalance();
+      const softScale = this.noteClickIncomeScale();
       const tongue = this.upgradeManager.getTonguePower();
       const base = bal.baseHeroDamage + tongue;
       const metaClick = this.prestigeManager.getMetaBonus('clickMult');
       const mult = this.upgradeManager.getClickMultiplier(metaClick);
-      let dmg = Math.max(1, Math.floor(base * mult));
+      let dmg = Math.max(1, Math.floor(base * mult * softScale));
       let isCrit = false;
       const crit = this.upgradeManager.getCritChance(bal.critChanceCap);
       if (Math.random() < crit) {
@@ -1412,4 +1429,7 @@ export class GameScene extends Phaser.Scene {
     this.cameras.main.shake(160, 0.008);
   }
 }
+
+
+
 

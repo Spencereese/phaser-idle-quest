@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Headless prestige economy sim for phaser-idle-quest.
  * Mirrors GameScene + managers (hero tongue, allies, GPS, clicks, mobs).
  * Usage: node scripts/prestigeSim.mjs [--clicks=2] [--seed=1] [--maxMin=40] [--json]
@@ -28,6 +28,14 @@ function parseArgs(argv) {
   return out;
 }
 
+
+/** Mirror src/utils/clickSoftCap.ts */
+function clickIncomeScale(cps, capCps, factor) {
+  if (!(cps > 0) || !(capCps > 0) || cps <= capCps) return 1;
+  const f = Math.max(0, Math.min(1, factor));
+  const effective = capCps + (cps - capCps) * f;
+  return Math.max(0.05, effective / cps);
+}
 /** Mulberry32 */
 function makeRng(seed) {
   let t = seed >>> 0;
@@ -45,6 +53,7 @@ function createSim(opts) {
   const allies = loadJson('allies.json');
   const mobs = loadJson('mobs.json');
   const prestigeMeta = loadJson('prestige.json').meta || [];
+  const clicksPerSec = opts.clicks;
   const rng = makeRng(opts.seed);
 
   const state = {
@@ -208,9 +217,14 @@ function createSim(opts) {
   }
 
   function doClick() {
+    const softScale = clickIncomeScale(
+      clicksPerSec,
+      balance.clickSoftCapCps ?? 2,
+      balance.clickSoftCapFactor ?? 1
+    );
     // Click gold (area click)
     const mult = getClickMult() * prestigeMult();
-    let amount = Math.max(1, Math.floor(balance.baseClickGold * mult));
+    let amount = Math.max(1, Math.floor(balance.baseClickGold * mult * softScale));
     amount = Math.max(1, tryCrit(amount));
     state.gold += amount;
     state.lifetimeGold += amount;
@@ -219,13 +233,13 @@ function createSim(opts) {
     if (current) {
       const tongue = getTongue();
       const base = balance.baseHeroDamage + tongue;
-      let dmg = Math.max(1, Math.floor(base * getClickMult()));
+      let dmg = Math.max(1, Math.floor(base * getClickMult() * softScale));
       dmg = Math.max(1, tryCrit(dmg));
       damageMob(dmg);
     } else {
       // Area click tongue chip only when tonguePower > 0
       const tongue = getTongue();
-      if (tongue > 0 && current) damageMob(tongue);
+      if (tongue > 0 && current) damageMob(Math.max(1, Math.floor(tongue * softScale)));
     }
   }
 
@@ -281,7 +295,6 @@ function createSim(opts) {
 
   const dt = 1 / opts.ticksPerSec;
   const maxT = opts.maxMin * 60;
-  const clicksPerSec = opts.clicks;
   let t = 0;
   let prestigeAt = null;
   const lgTargets = [100, 500, 1000, 2500, 5000, 7500, 10000, 15000, 20000, 30000];
@@ -391,7 +404,7 @@ function formatReport(r) {
   );
   if (r.prestigeAtMin !== null) {
     lines.push(
-      `FIRST PRESTIGE: ${r.prestigeAtMin} min (${Math.round(r.prestigeAtSec)}s)  shards≈${r.shardsPreview}`
+      `FIRST PRESTIGE: ${r.prestigeAtMin} min (${Math.round(r.prestigeAtSec)}s)  shardsâ‰ˆ${r.shardsPreview}`
     );
   } else {
     lines.push(`FIRST PRESTIGE: NOT REACHED within run`);
@@ -436,3 +449,5 @@ if (args.json) {
     console.log('---');
   }
 }
+
+
