@@ -1,10 +1,11 @@
-import Phaser from 'phaser';
+﻿import Phaser from 'phaser';
 
 import { GameState } from '../game/GameState';
 import { UpgradeManager } from '../managers/UpgradeManager';
 import { AllyManager } from '../managers/AllyManager';
 import { PrestigeManager } from '../managers/PrestigeManager';
 import { MobManager } from '../managers/MobManager';
+import type { MobDef, MobPhaseDef } from '../managers/MobManager';
 import { FloatingTextManager } from '../managers/FloatingTextManager';
 import { formatNumber, formatDuration } from '../utils/formatNumber';
 
@@ -93,6 +94,14 @@ export class GameScene extends Phaser.Scene {
     type: string;
     isBoss: boolean;
     defId: string;
+    name: string;
+    phaseIndex: number;
+    phases: MobPhaseDef[];
+    baseScale: number;
+    baseTint?: number;
+    damageTakenMult: number;
+    killBanner?: string;
+    killGoldMult: number;
   } | null = null;
 
   private panelContainer!: Phaser.GameObjects.Container;
@@ -104,6 +113,18 @@ export class GameScene extends Phaser.Scene {
   private gpsAcc = 0;
   private allyRoster: Record<string, Phaser.GameObjects.Image> = {};
   private allyBadges: Record<string, Phaser.GameObjects.Text> = {};
+  private prestigeBtn: Phaser.GameObjects.Text | null = null;
+  private prestigePulseTween: Phaser.Tweens.Tween | null = null;
+  private prestigeReadyAnnounced = false;
+  private gateBarBg: Phaser.GameObjects.Graphics | null = null;
+  private gateBarFill: Phaser.GameObjects.Graphics | null = null;
+  private gateBarLabel: Phaser.GameObjects.Text | null = null;
+  private bossHudRoot: Phaser.GameObjects.Container | null = null;
+  private bossHpFill: Phaser.GameObjects.Graphics | null = null;
+  private bossNameText: Phaser.GameObjects.Text | null = null;
+  private bossPhaseText: Phaser.GameObjects.Text | null = null;
+  private bossHpLabel: Phaser.GameObjects.Text | null = null;
+  private sessionQueenKills = 0;
 
   constructor() {
     super({ key: 'Game' });
@@ -308,27 +329,133 @@ export class GameScene extends Phaser.Scene {
   }
 
   private createPrestigeButton(width: number) {
-    const prestigeBtn = this.add.text(width - 90, 78, 'PRESTIGE', {
+    this.prestigeBtn = this.add.text(width - 90, 78, 'PRESTIGE', {
       fontSize: '14px',
       color: '#ff88cc',
       backgroundColor: '#331133',
       padding: { x: 10, y: 5 }
     }).setOrigin(0.5).setInteractive({ useHandCursor: true }).setDepth(100);
 
-    prestigeBtn.on('pointerdown', () => {
+    this.prestigeBtn.on('pointerdown', () => {
       if (this.modalOpen) return;
       if (!this.prestigeManager.canPrestige()) {
-        const need = this.prestigeManager.getBalance().prestigeMinLifetimeGold;
+        const gate = this.prestigeManager.getLifetimeTowardGate();
         this.floatingTextManager.spawn(
           width - 90,
           105,
-          'Need ' + formatNumber(need) + ' lifetime',
+          'Ascend at ' + formatNumber(gate.need) + ' lifetime (' +
+            Math.floor(this.prestigeManager.getPrestigeProgress() * 100) + '%)',
           '#ff6666'
         );
         return;
       }
       this.showPrestigeConfirm();
     });
+
+    this.createPrestigeGateBar(width);
+    this.updatePrestigeGateUi();
+  }
+
+  private createPrestigeGateBar(width: number) {
+    const x = width - 180;
+    const y = 100;
+    this.gateBarBg = this.add.graphics().setDepth(99);
+    this.gateBarBg.fillStyle(0x1a1020, 0.9);
+    this.gateBarBg.fillRoundedRect(x, y, 160, 12, 4);
+    this.gateBarBg.lineStyle(1, 0x8866aa, 0.9);
+    this.gateBarBg.strokeRoundedRect(x, y, 160, 12, 4);
+
+    this.gateBarFill = this.add.graphics().setDepth(100);
+    this.gateBarLabel = this.add.text(width - 100, y + 18, '', {
+      fontSize: '10px', color: '#ddaacc', stroke: '#000', strokeThickness: 2
+    }).setOrigin(0.5, 0).setDepth(100);
+  }
+
+  private updatePrestigeGateUi() {
+    if (!this.prestigeBtn && !this.gateBarFill) return;
+    const ready = this.prestigeManager.canPrestige();
+    const progress = this.prestigeManager.getPrestigeProgress();
+    const gate = this.prestigeManager.getLifetimeTowardGate();
+
+    if (this.gateBarFill && this.gateBarLabel) {
+      const width = this.cameras.main.width;
+      const x = width - 180;
+      const y = 100;
+      const w = Math.floor(156 * progress);
+      this.gateBarFill.clear();
+      this.gateBarFill.fillStyle(ready ? 0xff66cc : 0x88aaff, 1);
+      if (w > 0) this.gateBarFill.fillRoundedRect(x + 2, y + 2, w, 8, 3);
+      if (ready) {
+        this.gateBarLabel.setText('ASCENSION READY - tap PRESTIGE');
+        this.gateBarLabel.setColor('#ff99ee');
+      } else {
+        this.gateBarLabel.setText(
+          'Gate ' + formatNumber(gate.current) + ' / ' + formatNumber(gate.need)
+        );
+        this.gateBarLabel.setColor('#ddaacc');
+      }
+    }
+
+    if (this.prestigeBtn) {
+      if (ready) {
+        this.prestigeBtn.setText('ASCEND!');
+        this.prestigeBtn.setColor('#ffffff');
+        this.prestigeBtn.setBackgroundColor('#aa2288');
+        if (!this.prestigePulseTween) {
+          this.prestigePulseTween = this.tweens.add({
+            targets: this.prestigeBtn,
+            scaleX: 1.12,
+            scaleY: 1.12,
+            duration: 420,
+            yoyo: true,
+            repeat: -1,
+            ease: 'Sine.easeInOut',
+          });
+        }
+        if (!this.prestigeReadyAnnounced) {
+          this.prestigeReadyAnnounced = true;
+          this.showAscensionReadyBanner();
+        }
+      } else {
+        this.prestigeBtn.setText('PRESTIGE');
+        this.prestigeBtn.setColor('#ff88cc');
+        this.prestigeBtn.setBackgroundColor('#331133');
+        this.prestigeBtn.setScale(1);
+        if (this.prestigePulseTween) {
+          this.prestigePulseTween.stop();
+          this.prestigePulseTween = null;
+        }
+      }
+    }
+  }
+
+  private showAscensionReadyBanner() {
+    const { width, height } = this.cameras.main;
+    const banner = this.add.text(width / 2, height * 0.22, 'POND ASCENSION READY', {
+      fontSize: '26px',
+      color: '#ffddff',
+      fontStyle: 'bold',
+      stroke: '#660044',
+      strokeThickness: 6,
+      backgroundColor: '#4a1040',
+      padding: { x: 16, y: 10 },
+    }).setOrigin(0.5).setDepth(180).setAlpha(0);
+    const sub = this.add.text(width / 2, height * 0.22 + 42, 'Win this run - claim Pond Shards', {
+      fontSize: '14px', color: '#ffccee', stroke: '#000', strokeThickness: 3
+    }).setOrigin(0.5).setDepth(180).setAlpha(0);
+    this.tweens.add({
+      targets: [banner, sub],
+      alpha: 1,
+      y: '-=12',
+      duration: 350,
+      yoyo: true,
+      hold: 1400,
+      onComplete: () => {
+        banner.destroy();
+        sub.destroy();
+      },
+    });
+    this.cameras.main.flash(180, 255, 120, 200);
   }
 
   private createSidePanel(screenWidth: number, screenHeight: number) {
@@ -456,7 +583,7 @@ export class GameScene extends Phaser.Scene {
       }
       addButton(
         def.name + ' x' + count,
-        formatNumber(this.allyManager.getCost(def.id)) + 'g · ' + def.attackSpeed.toFixed(1) + 's',
+        formatNumber(this.allyManager.getCost(def.id)) + 'g Â| ' + def.attackSpeed.toFixed(1) + 's',
         () => {
           if (this.allyManager.buy(def.id)) {
             this.refreshAllyRoster();
@@ -519,21 +646,30 @@ export class GameScene extends Phaser.Scene {
     const nextMult =
       this.gameState.data.prestige.multiplier +
       shards * this.prestigeManager.getBalance().multPerShard;
+    const gate = this.prestigeManager.getLifetimeTowardGate();
     const root = this.add.container(width / 2, height / 2).setDepth(200);
-    const dim = this.add.rectangle(0, 0, width, height, 0x000000, 0.65).setInteractive();
-    const box = this.add.rectangle(0, 0, 380, 200, 0x2a1530, 0.96).setStrokeStyle(2, 0xff88cc);
-    const title = this.add.text(0, -70, 'Prestige?', { fontSize: '22px', color: '#ff88cc' }).setOrigin(0.5);
-    const body = this.add.text(0, -15,
-      'Reset run for ' + shards + ' shards\nNew bonus multiplier x' + nextMult.toFixed(2),
-      { fontSize: '14px', color: '#ffe0f0', align: 'center' }
+    const dim = this.add.rectangle(0, 0, width, height, 0x000000, 0.7).setInteractive();
+    const box = this.add.rectangle(0, 0, 400, 240, 0x2a1530, 0.97).setStrokeStyle(3, 0xff88cc);
+    const title = this.add.text(0, -88, 'ASCEND THE POND', {
+      fontSize: '24px', color: '#ff88cc', fontStyle: 'bold'
+    }).setOrigin(0.5);
+    const badge = this.add.text(0, -58, 'WIN THIS RUN', {
+      fontSize: '12px', color: '#221122', backgroundColor: '#88ffcc', padding: { x: 10, y: 3 }
+    }).setOrigin(0.5);
+    const body = this.add.text(0, -8,
+      'Lifetime gold ' + formatNumber(gate.current) +
+      '\nClaim ' + shards + ' Pond Shard' + (shards === 1 ? '' : 's') +
+      '\nNew bonus multiplier x' + nextMult.toFixed(2) +
+      '\n\nResets gold, upgrades, allies (meta kept)',
+      { fontSize: '13px', color: '#ffe0f0', align: 'center', lineSpacing: 4 }
     ).setOrigin(0.5);
-    const yes = this.add.text(-60, 60, 'YES', {
-      fontSize: '16px', color: '#88ffaa', backgroundColor: '#224433', padding: { x: 14, y: 6 }
+    const yes = this.add.text(-70, 82, 'ASCEND', {
+      fontSize: '16px', color: '#221122', backgroundColor: '#88ffaa', padding: { x: 14, y: 7 }
     }).setOrigin(0.5).setInteractive({ useHandCursor: true });
-    const no = this.add.text(60, 60, 'NO', {
-      fontSize: '16px', color: '#ffaaaa', backgroundColor: '#442222', padding: { x: 14, y: 6 }
+    const no = this.add.text(70, 82, 'KEEP RUN', {
+      fontSize: '16px', color: '#ffdddd', backgroundColor: '#442222', padding: { x: 14, y: 7 }
     }).setOrigin(0.5).setInteractive({ useHandCursor: true });
-    root.add([dim, box, title, body, yes, no]);
+    root.add([dim, box, title, badge, body, yes, no]);
 
     no.on('pointerdown', () => {
       root.destroy(true);
@@ -544,17 +680,21 @@ export class GameScene extends Phaser.Scene {
       root.destroy(true);
       this.modalOpen = false;
       if (result) {
+        this.prestigeReadyAnnounced = false;
+        this.sessionQueenKills = 0;
         this.allyManager.resetAllies();
         this.refreshAllyRoster();
         this.mobManager.resetKillCount();
-        this.floatingTextManager.spawn(width / 2, height * 0.35, 'PRESTIGE +' + result.shards, '#ff88ff');
-        this.floatingTextManager.spawn(width / 2, height * 0.42, 'x' + result.multiplier.toFixed(2), '#ffddff');
+        this.clearBossHud();
+        this.floatingTextManager.spawn(width / 2, height * 0.32, 'ASCENDED +' + result.shards, '#ff88ff');
+        this.floatingTextManager.spawn(width / 2, height * 0.39, 'x' + result.multiplier.toFixed(2), '#ffddff');
         if (this.currentMob?.sprite) this.currentMob.sprite.destroy();
         this.currentMob = null;
         this.spawnMob();
         if (this.panelContainer) this.rebuildPanelContent();
         this.updateGoldDisplay();
         this.updatePrestigeHud();
+        this.updatePrestigeGateUi();
         this.gameState.save();
       }
     });
@@ -786,19 +926,22 @@ export class GameScene extends Phaser.Scene {
     const visual = MOB_VISUAL[def.id] || MOB_VISUAL.mosquito;
     const animBase = visual.anim;
     const stats = this.mobManager.scaleStats(def, this.prestigeManager.getCurrentMultiplier());
+    const phases = this.mobManager.getPhases(def);
+    const phase0 = phases[0] || null;
 
     const frameDataKey = animBase;
     const data = MOB_FRAME_DATA[frameDataKey];
     const textureKey = data ? data.stripKey : 'mosquito-strip';
 
     const sprite = this.add.sprite(width * 0.68, height * 0.56, textureKey)
-      .setScale(visual.scale)
+      .setScale(visual.scale * (phase0?.scaleMult || 1))
       .setDepth(12)
       .setInteractive({ useHandCursor: true })
       .setFrame(0)
       .play(animBase + '-idle');
 
     if (visual.tint) sprite.setTint(visual.tint);
+    if (phase0?.tint != null) sprite.setTint(phase0.tint);
 
     sprite.on('pointerdown', () => {
       if (this.modalOpen) return;
@@ -834,7 +977,24 @@ export class GameScene extends Phaser.Scene {
       type: animBase,
       isBoss: !!def.isBoss,
       defId: def.id,
+      name: def.name,
+      phaseIndex: 0,
+      phases,
+      baseScale: visual.scale,
+      baseTint: visual.tint,
+      damageTakenMult: phase0?.damageTakenMult ?? 1,
+      killBanner: def.killBanner,
+      killGoldMult: def.killGoldMult ?? 1,
     };
+
+    if (def.isBoss) {
+      this.ensureBossHud();
+      this.updateBossHud();
+      if (phase0) this.showPhaseBanner(phase0.banner, true);
+      this.cameras.main.shake(90, 0.003);
+    } else {
+      this.clearBossHud();
+    }
   }
 
   private onHeroAttackComplete() {
@@ -856,37 +1016,52 @@ export class GameScene extends Phaser.Scene {
 
   private damageCurrentMob(amount: number, _fromClick = false, isCrit = false) {
     if (!this.currentMob || !this.currentMob.sprite || !this.currentMob.sprite.active) return;
-    this.currentMob.hp -= amount;
-    const s = this.currentMob.sprite;
+    const mitigated = Math.max(
+      1,
+      Math.floor(amount * (this.currentMob.damageTakenMult || 1))
+    );
+    this.currentMob.hp -= mitigated;
+    const spt = this.currentMob.sprite;
     const type = this.currentMob.type;
     const hurtKey = type + '-hurt';
     const deathKey = type + '-death';
 
     this.floatingTextManager.spawn(
-      s.x,
-      s.y - 28,
-      (isCrit ? 'CRIT ' : '') + String(amount),
+      spt.x,
+      spt.y - 28,
+      (isCrit ? 'CRIT ' : '') + String(mitigated),
       isCrit ? '#ff66ff' : '#ff5555'
     );
 
+    if (this.currentMob.isBoss) {
+      this.checkBossPhaseTransition();
+      this.updateBossHud();
+    }
+
     if (this.currentMob.hp <= 0) {
-      if (this.anims.exists(deathKey)) s.play(deathKey);
+      if (this.anims.exists(deathKey)) spt.play(deathKey);
       else {
-        s.destroy();
+        spt.destroy();
         this.onMobDeathComplete();
       }
     } else if (this.anims.exists(hurtKey)) {
-      s.play(hurtKey);
+      spt.play(hurtKey);
     }
   }
 
   private onMobDeathComplete() {
     if (!this.currentMob) return;
     let gold = this.currentMob.goldValue || 5;
-    gold = Math.floor(gold * this.upgradeManager.getKillGoldMultiplier() * this.prestigeManager.getCurrentMultiplier());
+    gold = Math.floor(
+      gold *
+        this.upgradeManager.getKillGoldMultiplier() *
+        this.prestigeManager.getCurrentMultiplier() *
+        (this.currentMob.killGoldMult || 1)
+    );
     this.gameState.data.gold += gold;
     this.gameState.data.lifetimeGold += gold;
     this.updateGoldDisplay();
+    this.updatePrestigeGateUi();
     this.floatingTextManager.spawn(
       this.currentMob.sprite.x,
       this.currentMob.sprite.y - 50,
@@ -894,20 +1069,215 @@ export class GameScene extends Phaser.Scene {
       '#ffdd66'
     );
 
-    const s = this.currentMob.sprite;
-    if (s && s.active) s.destroy();
+    const spt = this.currentMob.sprite;
     const wasBoss = this.currentMob.isBoss;
+    const killBanner = this.currentMob.killBanner;
+    if (spt && spt.active) spt.destroy();
     this.currentMob = null;
     this.mobManager.noteKill();
+    this.clearBossHud();
+
+    if (wasBoss) {
+      this.sessionQueenKills += 1;
+      this.showQueenDownFlourish(killBanner || 'QUEEN DOWN!', gold);
+      if (!this.prestigeManager.canPrestige()) {
+        const pct = Math.floor(this.prestigeManager.getPrestigeProgress() * 100);
+        this.time.delayedCall(700, () => {
+          const { width, height } = this.cameras.main;
+          this.floatingTextManager.spawn(
+            width / 2,
+            height * 0.3,
+            'Ascension gate ' + pct + '%',
+            '#ffccee'
+          );
+        });
+      }
+    }
 
     const bal = this.prestigeManager.getBalance();
     const spawnBonus = this.upgradeManager.getSpawnRateBonus();
     const delay = Math.max(120, Math.floor(bal.mobRespawnDelayMs * (1 - Math.min(0.6, spawnBonus))));
 
     this.time.delayedCall(delay, () => {
-      const forceBoss = wasBoss ? false : false;
-      this.spawnMob(forceBoss);
+      this.spawnMob(false);
       if (this.panelContainer) this.rebuildPanelContent();
+      this.updatePrestigeGateUi();
     });
   }
+
+  private ensureBossHud() {
+    if (this.bossHudRoot) return;
+    const { width } = this.cameras.main;
+    const root = this.add.container(width * 0.68, 118).setDepth(110);
+    const bg = this.add.graphics();
+    bg.fillStyle(0x120818, 0.88);
+    bg.fillRoundedRect(-140, -28, 280, 56, 8);
+    bg.lineStyle(2, 0xffcc66, 0.95);
+    bg.strokeRoundedRect(-140, -28, 280, 56, 8);
+
+    const track = this.add.graphics();
+    track.fillStyle(0x331122, 1);
+    track.fillRoundedRect(-120, 4, 240, 14, 4);
+
+    this.bossHpFill = this.add.graphics();
+    this.bossNameText = this.add.text(0, -18, 'BOSS', {
+      fontSize: '13px', color: '#ffeebb', fontStyle: 'bold', stroke: '#000', strokeThickness: 3
+    }).setOrigin(0.5);
+    this.bossPhaseText = this.add.text(0, 28, '', {
+      fontSize: '11px', color: '#ffaa88', stroke: '#000', strokeThickness: 2
+    }).setOrigin(0.5);
+    this.bossHpLabel = this.add.text(0, 5, '', {
+      fontSize: '10px', color: '#ffffff', stroke: '#000', strokeThickness: 2
+    }).setOrigin(0.5);
+
+    root.add([bg, track, this.bossHpFill, this.bossNameText, this.bossPhaseText, this.bossHpLabel]);
+    this.bossHudRoot = root;
+  }
+
+  private updateBossHud() {
+    if (!this.currentMob || !this.currentMob.isBoss) {
+      this.clearBossHud();
+      return;
+    }
+    this.ensureBossHud();
+    if (!this.bossHpFill || !this.bossNameText || !this.bossPhaseText || !this.bossHpLabel) return;
+
+    const ratio = Math.max(0, this.currentMob.hp / Math.max(1, this.currentMob.maxHp));
+    const phase = this.currentMob.phases[this.currentMob.phaseIndex];
+    this.bossHpFill.clear();
+    const color = this.currentMob.phaseIndex >= 2 ? 0xff3355 : this.currentMob.phaseIndex === 1 ? 0xffaa33 : 0x66ee88;
+    this.bossHpFill.fillStyle(color, 1);
+    this.bossHpFill.fillRoundedRect(-120, 4, Math.max(2, Math.floor(240 * ratio)), 14, 4);
+
+    // Phase threshold ticks
+    for (const p of this.currentMob.phases) {
+      if (p.hpRatioFrom >= 0.99) continue;
+      const tx = -120 + Math.floor(240 * p.hpRatioFrom);
+      this.bossHpFill.lineStyle(2, 0xffffff, 0.85);
+      this.bossHpFill.beginPath();
+      this.bossHpFill.moveTo(tx, 2);
+      this.bossHpFill.lineTo(tx, 20);
+      this.bossHpFill.strokePath();
+    }
+
+    this.bossNameText.setText(this.currentMob.name.toUpperCase());
+    this.bossPhaseText.setText(
+      phase
+        ? 'Phase ' + (this.currentMob.phaseIndex + 1) + '/' + this.currentMob.phases.length + ' â€” ' + phase.name
+        : 'BOSS'
+    );
+    this.bossHpLabel.setText(
+      formatNumber(Math.max(0, this.currentMob.hp)) + ' / ' + formatNumber(this.currentMob.maxHp)
+    );
+  }
+
+  private clearBossHud() {
+    if (this.bossHudRoot) {
+      this.bossHudRoot.destroy(true);
+      this.bossHudRoot = null;
+      this.bossHpFill = null;
+      this.bossNameText = null;
+      this.bossPhaseText = null;
+      this.bossHpLabel = null;
+    }
+  }
+
+  private checkBossPhaseTransition() {
+    if (!this.currentMob || !this.currentMob.isBoss || !this.currentMob.phases.length) return;
+    const ratio = this.currentMob.hp / Math.max(1, this.currentMob.maxHp);
+    // Reconstruct a lightweight def for resolver
+    const def = {
+      id: this.currentMob.defId,
+      name: this.currentMob.name,
+      hp: this.currentMob.maxHp,
+      gold: this.currentMob.goldValue,
+      weight: 0,
+      minLifetimeGold: 0,
+      isBoss: true,
+      desc: '',
+      phases: this.currentMob.phases,
+    } as MobDef;
+    const nextIdx = this.mobManager.resolvePhaseIndex(def, ratio);
+    if (nextIdx <= this.currentMob.phaseIndex) return;
+
+    for (let i = this.currentMob.phaseIndex + 1; i <= nextIdx; i++) {
+      const phase = this.currentMob.phases[i];
+      if (!phase) continue;
+      this.currentMob.phaseIndex = i;
+      this.currentMob.damageTakenMult = phase.damageTakenMult ?? 1;
+      this.applyBossPhaseVisuals(phase);
+      this.showPhaseBanner(phase.banner, false);
+      this.cameras.main.shake(120, 0.006);
+      this.cameras.main.flash(120, 255, 180, 80);
+    }
+  }
+
+  private applyBossPhaseVisuals(phase: MobPhaseDef) {
+    if (!this.currentMob || !this.currentMob.sprite || !this.currentMob.sprite.active) return;
+    const spr = this.currentMob.sprite;
+    const scale = this.currentMob.baseScale * (phase.scaleMult || 1);
+    this.tweens.add({
+      targets: spr,
+      scaleX: scale,
+      scaleY: scale,
+      duration: 220,
+      ease: 'Back.easeOut',
+    });
+    if (phase.tint != null) spr.setTint(phase.tint);
+    else if (this.currentMob.baseTint) spr.setTint(this.currentMob.baseTint);
+    else spr.clearTint();
+  }
+
+  private showPhaseBanner(text: string, isIntro: boolean) {
+    const { width, height } = this.cameras.main;
+    const t = this.add.text(width / 2, height * 0.36, text, {
+      fontSize: isIntro ? '22px' : '24px',
+      color: isIntro ? '#ffeebb' : '#ff8866',
+      fontStyle: 'bold',
+      stroke: '#220000',
+      strokeThickness: 5,
+      backgroundColor: '#301018',
+      padding: { x: 14, y: 8 },
+    }).setOrigin(0.5).setDepth(170).setAlpha(0);
+    this.tweens.add({
+      targets: t,
+      alpha: 1,
+      y: height * 0.36 - 10,
+      duration: 280,
+      yoyo: true,
+      hold: isIntro ? 900 : 700,
+      onComplete: () => t.destroy(),
+    });
+  }
+
+  private showQueenDownFlourish(banner: string, gold: number) {
+    const { width, height } = this.cameras.main;
+    const t = this.add.text(width / 2, height * 0.34, banner, {
+      fontSize: '28px',
+      color: '#88ffcc',
+      fontStyle: 'bold',
+      stroke: '#003322',
+      strokeThickness: 6,
+      backgroundColor: '#143328',
+      padding: { x: 16, y: 10 },
+    }).setOrigin(0.5).setDepth(175).setAlpha(0);
+    const sub = this.add.text(width / 2, height * 0.34 + 40,
+      'Queens down: ' + this.sessionQueenKills + ' | +' + formatNumber(gold) + 'g',
+      { fontSize: '13px', color: '#cceeee', stroke: '#000', strokeThickness: 3 }
+    ).setOrigin(0.5).setDepth(175).setAlpha(0);
+    this.tweens.add({
+      targets: [t, sub],
+      alpha: 1,
+      duration: 300,
+      yoyo: true,
+      hold: 1100,
+      onComplete: () => {
+        t.destroy();
+        sub.destroy();
+      },
+    });
+    this.cameras.main.flash(200, 120, 255, 180);
+    this.cameras.main.shake(160, 0.008);
+  }
 }
+

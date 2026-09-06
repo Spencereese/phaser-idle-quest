@@ -1,4 +1,4 @@
-import { GameState } from '../game/GameState';
+﻿import { GameState } from '../game/GameState';
 
 export interface MetaNodeDef {
   id: string;
@@ -84,6 +84,18 @@ export class PrestigeManager {
     return this.gameState.data.prestige.multiplier || 1;
   }
 
+  /** 0..1 progress toward first-prestige lifetime gold gate. */
+  getPrestigeProgress(): number {
+    const need = Math.max(1, this.balance.prestigeMinLifetimeGold);
+    return Math.max(0, Math.min(1, this.gameState.data.lifetimeGold / need));
+  }
+
+  getLifetimeTowardGate(): { current: number; need: number; remaining: number } {
+    const need = this.balance.prestigeMinLifetimeGold;
+    const current = this.gameState.data.lifetimeGold;
+    return { current, need, remaining: Math.max(0, need - current) };
+  }
+
   getMetaLevel(id: string): number {
     return this.gameState.data.prestige.meta[id] || 0;
   }
@@ -121,3 +133,4 @@ export class PrestigeManager {
     return total;
   }
 }
+

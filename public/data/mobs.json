@@ -1,4 +1,4 @@
-[
+﻿[
   {
     "id": "gnat",
     "name": "Pond Gnat",
@@ -53,13 +53,44 @@
   {
     "id": "waspQueen",
     "name": "Wasp Queen",
-    "hp": 140,
-    "gold": 80,
+    "hp": 240,
+    "gold": 110,
     "weight": 0,
     "minLifetimeGold": 200,
     "isBoss": true,
     "spriteKey": "wasp-queen",
     "bossEvery": 4,
-    "desc": "Stage boss."
+    "desc": "Stage boss. Three phases - Swarm, Sting, Queen's Fury.",
+    "killBanner": "QUEEN DOWN!",
+    "killGoldMult": 1.35,
+    "phases": [
+      {
+        "id": "swarm",
+        "hpRatioFrom": 1.0,
+        "name": "Swarm",
+        "banner": "PHASE 1 - SWARM",
+        "scaleMult": 1.0,
+        "damageTakenMult": 1.0
+      },
+      {
+        "id": "sting",
+        "hpRatioFrom": 0.66,
+        "name": "Sting",
+        "banner": "PHASE 2 - STING",
+        "tint": 16755268,
+        "scaleMult": 1.12,
+        "damageTakenMult": 0.82
+      },
+      {
+        "id": "fury",
+        "hpRatioFrom": 0.33,
+        "name": "Queen's Fury",
+        "banner": "PHASE 3 - QUEEN'S FURY",
+        "tint": 16729190,
+        "scaleMult": 1.28,
+        "damageTakenMult": 0.68
+      }
+    ]
   }
 ]
+

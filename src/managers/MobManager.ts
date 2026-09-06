@@ -1,4 +1,15 @@
-import { GameState } from '../game/GameState';
+﻿import { GameState } from '../game/GameState';
+
+export interface MobPhaseDef {
+  id: string;
+  /** Enter this phase when currentHp/maxHp is at or below this ratio (1 = fight start). */
+  hpRatioFrom: number;
+  name: string;
+  banner: string;
+  tint?: number;
+  scaleMult?: number;
+  damageTakenMult?: number;
+}
 
 export interface MobDef {
   id: string;
@@ -11,10 +22,13 @@ export interface MobDef {
   spriteKey?: string;
   bossEvery?: number;
   desc: string;
+  phases?: MobPhaseDef[];
+  killBanner?: string;
+  killGoldMult?: number;
 }
 
 /**
- * MobManager — data-driven mob selection / scaling helpers.
+ * MobManager — data-driven mob selection / scaling / boss phase helpers.
  * Visual spawn still owned by GameScene (spritesheet contract).
  */
 export class MobManager {
@@ -32,6 +46,10 @@ export class MobManager {
 
   getDefs(): MobDef[] {
     return this.defs;
+  }
+
+  getDef(id: string): MobDef | undefined {
+    return this.defs.find(d => d.id === id);
   }
 
   getKillCount(): number {
@@ -86,5 +104,32 @@ export class MobManager {
       hp: Math.max(1, Math.floor(def.hp * scale)),
       gold: Math.max(1, Math.floor(def.gold * scale)),
     };
+  }
+
+  /** Sorted phases high→low by hpRatioFrom. Empty if no phases defined. */
+  getPhases(def: MobDef): MobPhaseDef[] {
+    if (!def.phases || !def.phases.length) return [];
+    return [...def.phases].sort((a, b) => b.hpRatioFrom - a.hpRatioFrom);
+  }
+
+  /**
+   * Deepest phase whose hpRatioFrom threshold the current ratio has reached.
+   * Example: ratios [1, 0.66, 0.33] → full HP = 0, ≤0.66 = 1, ≤0.33 = 2.
+   */
+  resolvePhaseIndex(def: MobDef, hpRatio: number): number {
+    const phases = this.getPhases(def);
+    if (!phases.length) return 0;
+    const r = Math.max(0, Math.min(1, hpRatio));
+    let best = 0;
+    for (let i = 0; i < phases.length; i++) {
+      if (r <= phases[i].hpRatioFrom + 1e-9) best = i;
+    }
+    return best;
+  }
+
+  getPhase(def: MobDef, hpRatio: number): MobPhaseDef | null {
+    const phases = this.getPhases(def);
+    if (!phases.length) return null;
+    return phases[this.resolvePhaseIndex(def, hpRatio)] || phases[0];
   }
 }
