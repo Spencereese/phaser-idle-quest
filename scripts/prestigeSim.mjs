@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Headless prestige economy sim for phaser-idle-quest.
  * Mirrors GameScene + managers (hero tongue, allies, GPS, clicks, mobs).
  * Usage: node scripts/prestigeSim.mjs [--clicks=2] [--seed=1] [--maxMin=40] [--json]
@@ -87,8 +87,14 @@ function createSim(opts) {
 
   const getClickMult = () =>
     1 + sumUpgrade('clickMult') + metaBonus('clickMult');
-  const getGps = () =>
-    (sumUpgrade('goldPerSec') + metaBonus('goldPerSec')) * state.prestige.multiplier;
+  const getGps = () => {
+    const base = (sumUpgrade('goldPerSec') + metaBonus('goldPerSec')) * state.prestige.multiplier;
+    const thr = balance.idleCpsThreshold ?? 0.25;
+    const mult = balance.idleGpsMult ?? 1;
+    // Idle-only GPS bonus (mirrors GameScene computeGoldPerSec).
+    if (clicksPerSec <= thr && mult > 1) return base * mult;
+    return base;
+  };
   const getAllyDmgMult = () => 1 + sumUpgrade('allyDamageMult');
   const getSpawnBonus = () => sumUpgrade('spawnRate');
   const getCrit = () => Math.min(balance.critChanceCap, sumUpgrade('critChance'));
@@ -404,7 +410,7 @@ function formatReport(r) {
   );
   if (r.prestigeAtMin !== null) {
     lines.push(
-      `FIRST PRESTIGE: ${r.prestigeAtMin} min (${Math.round(r.prestigeAtSec)}s)  shardsâ‰ˆ${r.shardsPreview}`
+      `FIRST PRESTIGE: ${r.prestigeAtMin} min (${Math.round(r.prestigeAtSec)}s)  shards≈${r.shardsPreview}`
     );
   } else {
     lines.push(`FIRST PRESTIGE: NOT REACHED within run`);

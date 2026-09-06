@@ -22,7 +22,7 @@ gnat, firefly, mosquito, dragonfly, stagBeetle, waspQueen boss
 1) Pond shards from lifetime gold (balance.json threshold)
 2) Meta tree 3 nodes: metaClick, metaIdle, metaOffline
 
-Tunables: public/data/balance.json (first prestige ~12-15 min Active 2cps; R9 idle ~27 min toward Active; softcap keeps 3cps >=12).
+Tunables: public/data/balance.json (first prestige ~12-15 min Active 2cps; R10 idle ~17.5 via idleGpsMult; softcap keeps 3cps >=12).
 
 ## Round 2
 Distinct ally attack VFX + roster sprites (pondHopper peck, bullfrog slam, poisonFrog toxin). Frog tongue identity unchanged. Ally `vfx`/`spriteKey` in allies.json.

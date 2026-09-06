@@ -1,4 +1,4 @@
-﻿import Phaser from 'phaser';
+import Phaser from 'phaser';
 
 import { GameState } from '../game/GameState';
 import { UpgradeManager } from '../managers/UpgradeManager';
@@ -333,25 +333,39 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  private computeGoldPerSec(): number {
-    const metaIdle = this.prestigeManager.getMetaBonus('goldPerSec');
-    return (
-      this.upgradeManager.getGoldPerSec(metaIdle) * this.prestigeManager.getCurrentMultiplier()
-    );
+    /** Rolling 1s click count used by softcap + idle GPS bonus. */
+  private getRecentCps(): number {
+    const now = this.time.now;
+    this.recentClickTimes = this.recentClickTimes.filter((t) => now - t <= 1000);
+    return this.recentClickTimes.length;
   }
 
-  /** Rolling 1s CPS softcap for click gold/damage (heavy clicker polish). */
+  private computeGoldPerSec(): number {
+    const metaIdle = this.prestigeManager.getMetaBonus('goldPerSec');
+    let gps =
+      this.upgradeManager.getGoldPerSec(metaIdle) * this.prestigeManager.getCurrentMultiplier();
+    const bal = this.prestigeManager.getBalance();
+    const thr = bal.idleCpsThreshold ?? 0.25;
+    const mult = bal.idleGpsMult ?? 1;
+    // Idle-only GPS: bonus when recent CPS at/below threshold (Active clickers excluded).
+    if (mult > 1 && this.getRecentCps() <= thr) {
+      gps *= mult;
+    }
+    return gps;
+  }
+
+
+    /** Rolling 1s CPS softcap for click gold/damage (heavy clicker polish). */
   private noteClickIncomeScale(): number {
     const bal = this.prestigeManager.getBalance();
-    const now = this.time.now;
-    this.recentClickTimes.push(now);
-    this.recentClickTimes = this.recentClickTimes.filter((t) => now - t <= 1000);
+    this.recentClickTimes.push(this.time.now);
     return clickIncomeScale(
-      this.recentClickTimes.length,
+      this.getRecentCps(),
       bal.clickSoftCapCps ?? 2,
       bal.clickSoftCapFactor ?? 1
     );
   }
+
 
   private onMainClick(x: number, y: number) {
     const bal = this.prestigeManager.getBalance();

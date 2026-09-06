@@ -24,6 +24,8 @@ export interface BalanceConfig {
   uiShowAdvancedLifetimeGold: number;
   clickSoftCapCps: number;
   clickSoftCapFactor: number;
+  idleGpsMult: number;
+  idleCpsThreshold: number;
 }
 
 export class PrestigeManager {
@@ -47,6 +49,8 @@ export class PrestigeManager {
       uiShowAdvancedLifetimeGold: 5,
       clickSoftCapCps: 1.5,
       clickSoftCapFactor: 0.1,
+      idleGpsMult: 2.7,
+      idleCpsThreshold: 0.25,
     };
   }
 
