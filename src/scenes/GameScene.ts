@@ -124,6 +124,24 @@ const ALLY_VISUAL: Record<string, {
   },
 };
 
+/** Shop / HUD icons from previously unused ui/items art (R12). */
+const UPGRADE_ICON: Record<string, string> = {
+  clickPower: 'ui-long-tongue',
+  goldPerSec: 'ui-frog-coin',
+  allyDamage: 'ui-poison-sack',
+  spawnRate: 'ui-spider-silk',
+  critChance: 'ui-tongue-scarf',
+  offlineRate: 'ui-crystal',
+  tonguePower: 'ui-barbed-tongue',
+  swampLuck: 'ui-firefly-butt',
+};
+
+const META_ICON: Record<string, string> = {
+  metaClick: 'ui-thick-tongue',
+  metaIdle: 'ui-chitlin',
+  metaOffline: 'ui-crystal-currency',
+};
+
 export class GameScene extends Phaser.Scene {
   private gameState!: GameState;
   private upgradeManager!: UpgradeManager;
@@ -136,6 +154,8 @@ export class GameScene extends Phaser.Scene {
   private gpsText!: Phaser.GameObjects.Text;
   private prestigeHud!: Phaser.GameObjects.Text;
   private hero!: Phaser.GameObjects.Sprite;
+  private heroSheetKey = 'hero-base-1';
+
 
   private currentMob: {
     sprite: Phaser.GameObjects.Sprite;
@@ -238,17 +258,28 @@ export class GameScene extends Phaser.Scene {
     this.add.text(width - 16, 6, 'GOLD', {
       fontSize: '11px', color: '#ccaa55', fontStyle: 'bold'
     }).setOrigin(1, 0).setDepth(100);
+    if (this.textures.exists('ui-frog-coin')) {
+      this.add.image(width - 150, 28, 'ui-frog-coin')
+        .setDisplaySize(34, 34)
+        .setDepth(100);
+    }
 
     this.gpsText = this.add.text(width - 16, 52, '0/s', {
       fontSize: '12px', color: '#99ddaa'
     }).setOrigin(1, 0).setDepth(100);
 
-    this.prestigeHud = this.add.text(16, 8, '', {
+    this.prestigeHud = this.add.text(48, 8, '', {
       fontSize: '12px', color: '#ffaaee', stroke: '#000', strokeThickness: 2
     }).setDepth(100);
+    if (this.textures.exists('ui-crystal-currency')) {
+      this.add.image(24, 16, 'ui-crystal-currency')
+        .setDisplaySize(28, 28)
+        .setDepth(100);
+    }
 
     this.setupAnimations();
     this.createHero();
+    this.refreshHeroVisual();
     this.spawnMob();
     this.refreshAllyRoster();
 
@@ -598,16 +629,23 @@ export class GameScene extends Phaser.Scene {
       y += 22;
     };
 
-    const addButton = (label: string, sub: string, onClick: () => void) => {
+    const addButton = (label: string, sub: string, onClick: () => void, iconKey?: string) => {
       const container = this.add.container(0, y + 18);
       const g = this.add.graphics();
       g.fillStyle(0x243044, 1);
       g.fillRoundedRect(-88, -18, 176, 36, 6);
       g.lineStyle(1, 0x7799bb, 1);
       g.strokeRoundedRect(-88, -18, 176, 36, 6);
-      const l1 = this.add.text(0, -6, label, { fontSize: '11px', color: '#ffffff' }).setOrigin(0.5);
-      const l2 = this.add.text(0, 10, sub, { fontSize: '10px', color: '#ffdd88' }).setOrigin(0.5);
-      container.add([g, l1, l2]);
+      const hasIcon = !!(iconKey && this.textures.exists(iconKey));
+      const textX = hasIcon ? 10 : 0;
+      const l1 = this.add.text(textX, -6, label, { fontSize: '11px', color: '#ffffff' }).setOrigin(0.5);
+      const l2 = this.add.text(textX, 10, sub, { fontSize: '10px', color: '#ffdd88' }).setOrigin(0.5);
+      const kids: Phaser.GameObjects.GameObject[] = [g, l1, l2];
+      if (hasIcon && iconKey) {
+        const icon = this.add.image(-68, 0, iconKey).setDisplaySize(26, 26);
+        kids.push(icon);
+      }
+      container.add(kids);
       container.setSize(176, 36);
       container.setInteractive(
         new Phaser.Geom.Rectangle(-88, -18, 176, 36),
@@ -633,11 +671,13 @@ export class GameScene extends Phaser.Scene {
         formatNumber(cost) + 'g',
         () => {
           if (this.upgradeManager.buy(def.id)) {
+            this.refreshHeroVisual();
             this.floatingTextManager.spawn(this.cameras.main.width - 108, 200, 'BOUGHT!', '#88ffaa');
           } else {
             this.floatingTextManager.spawn(this.cameras.main.width - 108, 200, 'Need gold', '#ff6666');
           }
-        }
+        },
+        UPGRADE_ICON[def.id]
       );
     }
 
@@ -663,7 +703,7 @@ export class GameScene extends Phaser.Scene {
       }
       addButton(
         def.name + ' x' + count,
-        formatNumber(this.allyManager.getCost(def.id)) + 'g Â| ' + def.attackSpeed.toFixed(1) + 's',
+        formatNumber(this.allyManager.getCost(def.id)) + 'g | ' + def.attackSpeed.toFixed(1) + 's',
         () => {
           if (this.allyManager.buy(def.id)) {
             this.refreshAllyRoster();
@@ -684,11 +724,13 @@ export class GameScene extends Phaser.Scene {
         cost + ' shards',
         () => {
           if (this.prestigeManager.buyMeta(def.id)) {
+            this.refreshHeroVisual();
             this.floatingTextManager.spawn(this.cameras.main.width - 108, 320, 'META!', '#ff88ff');
           } else {
             this.floatingTextManager.spawn(this.cameras.main.width - 108, 320, 'Need shards', '#ff6666');
           }
-        }
+        },
+        META_ICON[def.id]
       );
     }
 
@@ -807,6 +849,7 @@ export class GameScene extends Phaser.Scene {
         this.clearBossHud();
         this.floatingTextManager.spawn(width / 2, height * 0.32, 'ASCENDED +' + result.shards, '#ff88ff');
         this.floatingTextManager.spawn(width / 2, height * 0.39, 'x' + result.multiplier.toFixed(2), '#ffddff');
+        this.refreshHeroVisual();
         if (this.currentMob?.sprite) this.currentMob.sprite.destroy();
         this.currentMob = null;
         this.spawnMob();
@@ -820,18 +863,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private setupAnimations() {
-    this.anims.create({
-      key: 'hero-idle',
-      frames: this.anims.generateFrameNumbers('hero-base-1', { start: 0, end: 1 }),
-      frameRate: 3,
-      repeat: -1
-    });
-    this.anims.create({
-      key: 'hero-attack',
-      frames: this.anims.generateFrameNumbers('hero-base-1', { start: 2, end: 3 }),
-      frameRate: 7,
-      repeat: 0
-    });
+    this.ensureHeroAnims('hero-base-1');
     // Mob strips: idle 0-1, hurt 2-3, death 4-5 (frame ranges registered in create())
     const mobAnimSheets: { anim: string; strip: string; idleRate: number; deathRate: number }[] = [
       { anim: 'mosquito', strip: 'mosquito-strip', idleRate: 4, deathRate: 5 },
@@ -897,10 +929,63 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /** Cosmetic fire-mutation tier from tongue + prestige (no balance change). */
+  private resolveHeroSheetKey(): string {
+    const tongue = this.upgradeManager.getLevel('tonguePower');
+    const meta = this.prestigeManager.getMetaLevel('metaClick');
+    const mult = this.gameState.data.prestige.multiplier;
+    const score = tongue + meta + Math.max(0, Math.floor((mult - 1) * 3));
+    if (score <= 0) return 'hero-base-1';
+    const tier = Math.min(10, Math.max(1, score));
+    const key = 'hero-fire-' + tier;
+    return this.textures.exists(key) ? key : 'hero-base-1';
+  }
+
+  private ensureHeroAnims(sheetKey: string) {
+    if (this.anims.exists('hero-idle')) this.anims.remove('hero-idle');
+    if (this.anims.exists('hero-attack')) this.anims.remove('hero-attack');
+    if (!this.textures.exists(sheetKey)) sheetKey = 'hero-base-1';
+    this.anims.create({
+      key: 'hero-idle',
+      frames: this.anims.generateFrameNumbers(sheetKey, { start: 0, end: 1 }),
+      frameRate: 3,
+      repeat: -1
+    });
+    this.anims.create({
+      key: 'hero-attack',
+      frames: this.anims.generateFrameNumbers(sheetKey, { start: 2, end: 3 }),
+      frameRate: 7,
+      repeat: 0
+    });
+  }
+
+  private heroScaleForSheet(sheetKey: string): number {
+    if (sheetKey.startsWith('hero-fire-')) {
+      const n = Number(sheetKey.replace('hero-fire-', ''));
+      if (n >= 7) return 0.22;
+      return 0.3;
+    }
+    return 0.25;
+  }
+
+  /** Swap base <-> fire-mutation sheets; keep frog tongue attack identity. */
+  private refreshHeroVisual() {
+    if (!this.hero) return;
+    const next = this.resolveHeroSheetKey();
+    if (next === this.heroSheetKey && this.hero.texture.key === next) return;
+    this.heroSheetKey = next;
+    this.ensureHeroAnims(next);
+    this.hero.setTexture(next);
+    this.hero.setScale(this.heroScaleForSheet(next));
+    if (this.hero.active) this.hero.play('hero-idle');
+  }
+
   private createHero() {
     const bal = this.prestigeManager.getBalance();
-    this.hero = this.add.sprite(155, 530, 'hero-base-1')
-      .setScale(0.25)
+    this.heroSheetKey = this.resolveHeroSheetKey();
+    this.ensureHeroAnims(this.heroSheetKey);
+    this.hero = this.add.sprite(155, 530, this.heroSheetKey)
+      .setScale(this.heroScaleForSheet(this.heroSheetKey))
       .setDepth(10)
       .setOrigin(0.5, 0.7)
       .play('hero-idle');
@@ -1063,6 +1148,7 @@ export class GameScene extends Phaser.Scene {
     const targetY = this.currentMob.sprite.y - 10;
     const tongue = this.add.graphics();
     tongue.setDepth(11);
+    // Frog tongue identity stays pink; fire form adds ember polish only.
     tongue.lineStyle(7, 0xf472b6, 0.95);
     tongue.beginPath();
     tongue.moveTo(mouthX, mouthY);
@@ -1070,6 +1156,14 @@ export class GameScene extends Phaser.Scene {
     tongue.strokePath();
     tongue.fillStyle(0x1e2937, 1);
     tongue.fillCircle(targetX, targetY, 3.5);
+    if (this.heroSheetKey.startsWith('hero-fire-')) {
+      tongue.lineStyle(3, 0xff8a3d, 0.55);
+      tongue.beginPath();
+      tongue.moveTo(mouthX, mouthY + 2);
+      tongue.lineTo(targetX, targetY + 2);
+      tongue.strokePath();
+      this.spawnFireEmbers(targetX, targetY);
+    }
     this.time.delayedCall(160, () => {
       if (tongue && tongue.active) {
         this.tweens.add({
@@ -1080,6 +1174,27 @@ export class GameScene extends Phaser.Scene {
         });
       }
     });
+  }
+
+  private spawnFireEmbers(x: number, y: number) {
+    const count = 5;
+    for (let i = 0; i < count; i++) {
+      const ox = (Math.random() - 0.5) * 18;
+      const oy = (Math.random() - 0.5) * 14;
+      const r = 2 + Math.random() * 3;
+      const color = Math.random() > 0.45 ? 0xff6a1a : 0xffcc44;
+      const spark = this.add.circle(x + ox, y + oy, r, color, 0.95).setDepth(12);
+      this.tweens.add({
+        targets: spark,
+        y: y - 24 - Math.random() * 28,
+        x: x + ox + (Math.random() - 0.5) * 20,
+        alpha: 0,
+        scale: 0.2,
+        duration: 220 + Math.random() * 160,
+        ease: 'Cubic.easeOut',
+        onComplete: () => spark.destroy()
+      });
+    }
   }
 
   private spawnMob(forceBoss = false) {

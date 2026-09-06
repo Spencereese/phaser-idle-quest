@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 
 /**
  * PreloadScene
- * Loading bar + data JSONs + Stage 1 Murky Swamp art.
+ * Loading bar + data JSONs + Stage 1 Murky Swamp art + fire mutations + UI icons.
  */
 export class PreloadScene extends Phaser.Scene {
   private progressBar!: Phaser.GameObjects.Graphics;
@@ -50,10 +50,21 @@ export class PreloadScene extends Phaser.Scene {
       frameHeight: 1000
     });
 
-    this.load.spritesheet('hero-fire-1', '/assets/sprites/hero/fire-mutations/fire-1.jpg', {
-      frameWidth: 540,
-      frameHeight: 1000
-    });
+    // Fire mutations: fire-1..6 are 1792x1008 (448x1008 frames); fire-7..10 are 2448x816 (612x816).
+    const fireA = [1, 2, 3, 4, 5, 6];
+    for (const n of fireA) {
+      const file = n === 4 ? 'Fire-4.jpg' : `fire-${n}.jpg`;
+      this.load.spritesheet(`hero-fire-${n}`, `/assets/sprites/hero/fire-mutations/${file}`, {
+        frameWidth: 448,
+        frameHeight: 1008
+      });
+    }
+    for (const n of [7, 8, 9, 10]) {
+      this.load.spritesheet(`hero-fire-${n}`, `/assets/sprites/hero/fire-mutations/fire-${n}.jpg`, {
+        frameWidth: 612,
+        frameHeight: 816
+      });
+    }
 
     // Fixed: use mosquito.png (mosquito-fixed.png was missing)
     this.load.image('mosquito-strip', '/assets/sprites/mobs/mosquito.png');
@@ -84,6 +95,21 @@ export class PreloadScene extends Phaser.Scene {
       frameHeight: 1008
     });
 
+    // Unused UI item / currency art -> shop icons + HUD (R12 VFX polish)
+    this.load.image('ui-barbed-tongue', '/assets/ui/items/Barbed%20Tongue.png');
+    this.load.image('ui-long-tongue', '/assets/ui/items/Long-tongue.png');
+    this.load.image('ui-thick-tongue', '/assets/ui/items/Thick-tongue.png');
+    this.load.image('ui-tongue-scarf', '/assets/ui/items/Tongue-scarf.png');
+    this.load.image('ui-frog-coin', '/assets/ui/items/frog-coin.png');
+    this.load.image('ui-firefly-butt', '/assets/ui/items/firefly-butt.png');
+    this.load.image('ui-poison-sack', '/assets/ui/items/Poison-sack.png');
+    this.load.image('ui-spider-silk', '/assets/ui/items/Spider-Silk.png');
+    this.load.image('ui-crystal', '/assets/ui/items/Crystal.png');
+    this.load.image('ui-chitlin', '/assets/ui/items/chitlin.png');
+    this.load.image('ui-crystal-currency', '/assets/ui/items/crystal-currency.png');
+    this.load.image('ui-currency-a', '/assets/ui/currency/grok-98458e52-b7fd-4652-8802-0a705f73ff7c.png');
+    this.load.image('ui-currency-b', '/assets/ui/currency/grok-a9c353a6-89d6-43dd-92bc-3d02080d0f78.png');
+
     this.load.on('loaderror', (file: any) => {
       console.error('[Preload] Load error for asset:', file.key, 'src:', file.src);
     });
@@ -93,4 +119,3 @@ export class PreloadScene extends Phaser.Scene {
     this.scene.start('Game');
   }
 }
-
