@@ -929,16 +929,23 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  /** Cosmetic fire-mutation tier from tongue + prestige (no balance change). */
+  /** Cosmetic hero art: base-1..10 pre-prestige; fire-1..10 after meta/prestige (no balance change). */
   private resolveHeroSheetKey(): string {
     const tongue = this.upgradeManager.getLevel('tonguePower');
     const meta = this.prestigeManager.getMetaLevel('metaClick');
     const mult = this.gameState.data.prestige.multiplier;
     const score = tongue + meta + Math.max(0, Math.floor((mult - 1) * 3));
-    if (score <= 0) return 'hero-base-1';
-    const tier = Math.min(10, Math.max(1, score));
-    const key = 'hero-fire-' + tier;
-    return this.textures.exists(key) ? key : 'hero-base-1';
+    const useFire = mult > 1 || meta > 0;
+    if (useFire) {
+      if (score <= 0) return 'hero-base-1';
+      const tier = Math.min(10, Math.max(1, score));
+      const key = 'hero-fire-' + tier;
+      return this.textures.exists(key) ? key : 'hero-base-1';
+    }
+    // Pre-prestige: climb base ladder with tongue (score 0 -> base-1, 1 -> base-2, ...)
+    const baseTier = Math.min(10, Math.max(1, score + 1));
+    const baseKey = 'hero-base-' + baseTier;
+    return this.textures.exists(baseKey) ? baseKey : 'hero-base-1';
   }
 
   private ensureHeroAnims(sheetKey: string) {
@@ -964,6 +971,12 @@ export class GameScene extends Phaser.Scene {
       const n = Number(sheetKey.replace('hero-fire-', ''));
       if (n >= 7) return 0.22;
       return 0.3;
+    }
+    if (sheetKey.startsWith('hero-base-')) {
+      const n = Number(sheetKey.replace('hero-base-', ''));
+      // base-7..10 are 650x816 (same tall-wide contract as fire-7..10)
+      if (n >= 7) return 0.22;
+      return 0.25;
     }
     return 0.25;
   }

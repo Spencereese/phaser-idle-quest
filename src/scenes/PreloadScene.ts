@@ -41,15 +41,26 @@ export class PreloadScene extends Phaser.Scene {
 
     this.load.image('bg-murky-swamp-1', '/assets/backgrounds/murky-swamp/stage-1.jpg');
 
-    this.load.spritesheet('hero-base-1', '/assets/sprites/hero/Base/base-1.png', {
-      frameWidth: 540,
-      frameHeight: 1000
-    });
-    this.load.spritesheet('hero-base-2', '/assets/sprites/hero/Base/base-2.png', {
-      frameWidth: 540,
-      frameHeight: 1000
-    });
-
+    // Base hero progression (R14): base-1..2 = 2160x1000 (540x1000); base-3..6 = 2160x1008 (540x1008);
+    // base-7..10 = 2600x816 (650x816). Filenames for 7..10 keep export suffixes.
+    const baseSheets: { n: number; file: string; fw: number; fh: number }[] = [
+      { n: 1, file: 'base-1.png', fw: 540, fh: 1000 },
+      { n: 2, file: 'base-2.png', fw: 540, fh: 1000 },
+      { n: 3, file: 'base-3.png', fw: 540, fh: 1008 },
+      { n: 4, file: 'base-4.png', fw: 540, fh: 1008 },
+      { n: 5, file: 'base-5.png', fw: 540, fh: 1008 },
+      { n: 6, file: 'base-6.png', fw: 540, fh: 1008 },
+      { n: 7, file: 'base-7-2600px.png', fw: 650, fh: 816 },
+      { n: 8, file: 'base-8-2600px.png', fw: 650, fh: 816 },
+      { n: 9, file: 'base-9-2600px.png', fw: 650, fh: 816 },
+      { n: 10, file: 'base-10-2600.png', fw: 650, fh: 816 },
+    ];
+    for (const b of baseSheets) {
+      this.load.spritesheet(`hero-base-${b.n}`, `/assets/sprites/hero/Base/${b.file}`, {
+        frameWidth: b.fw,
+        frameHeight: b.fh
+      });
+    }
 
     // Fire mutations (R13 keyed PNG): fire-1..6 are 1792x1008 (448x1008); fire-7..10 are 2448x816 (612x816).
     // JPG sources archived under fire-mutations/Archive after alpha/keying pass.
