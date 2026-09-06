@@ -49,7 +49,7 @@ export class PrestigeManager {
       uiShowAdvancedLifetimeGold: 5,
       clickSoftCapCps: 1.5,
       clickSoftCapFactor: 0.1,
-      idleGpsMult: 2.7,
+      idleGpsMult: 3.5,
       idleCpsThreshold: 0.25,
     };
   }
