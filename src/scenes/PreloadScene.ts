@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 
 /**
  * PreloadScene
- * Loading bar + data JSONs + Stage 1 Murky Swamp art + fire mutations + UI icons.
+ * Loading bar + data JSONs + Stage 1 Murky Swamp art + keyed fire PNGs + UI icons.
  */
 export class PreloadScene extends Phaser.Scene {
   private progressBar!: Phaser.GameObjects.Graphics;
@@ -50,17 +50,18 @@ export class PreloadScene extends Phaser.Scene {
       frameHeight: 1000
     });
 
-    // Fire mutations: fire-1..6 are 1792x1008 (448x1008 frames); fire-7..10 are 2448x816 (612x816).
+
+    // Fire mutations (R13 keyed PNG): fire-1..6 are 1792x1008 (448x1008); fire-7..10 are 2448x816 (612x816).
+    // JPG sources archived under fire-mutations/Archive after alpha/keying pass.
     const fireA = [1, 2, 3, 4, 5, 6];
     for (const n of fireA) {
-      const file = n === 4 ? 'Fire-4.jpg' : `fire-${n}.jpg`;
-      this.load.spritesheet(`hero-fire-${n}`, `/assets/sprites/hero/fire-mutations/${file}`, {
+      this.load.spritesheet(`hero-fire-${n}`, `/assets/sprites/hero/fire-mutations/fire-${n}.png`, {
         frameWidth: 448,
         frameHeight: 1008
       });
     }
     for (const n of [7, 8, 9, 10]) {
-      this.load.spritesheet(`hero-fire-${n}`, `/assets/sprites/hero/fire-mutations/fire-${n}.jpg`, {
+      this.load.spritesheet(`hero-fire-${n}`, `/assets/sprites/hero/fire-mutations/fire-${n}.png`, {
         frameWidth: 612,
         frameHeight: 816
       });
