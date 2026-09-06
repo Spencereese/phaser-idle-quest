@@ -1,10 +1,10 @@
-﻿[
+[
   {
     "id": "frog",
     "name": "Zephyrribbit",
     "baseCost": 0,
     "baseAttack": 4,
-    "attackSpeed": 3.0,
+    "attackSpeed": 3,
     "target": "current",
     "desc": "Starter frog. Tongue attacks the current mob.",
     "unlockLifetimeGold": 0,
@@ -13,8 +13,8 @@
   {
     "id": "pondHopper",
     "name": "Pond Hopper",
-    "baseCost": 75,
-    "baseAttack": 1,
+    "baseCost": 55,
+    "baseAttack": 2,
     "attackSpeed": 1.2,
     "target": "current",
     "desc": "Fast pecks. Low damage, high cadence.",

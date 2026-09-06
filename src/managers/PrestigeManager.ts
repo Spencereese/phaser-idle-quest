@@ -1,4 +1,4 @@
-﻿import { GameState } from '../game/GameState';
+import { GameState } from '../game/GameState';
 
 export interface MetaNodeDef {
   id: string;
@@ -40,13 +40,13 @@ export class PrestigeManager {
       offlineCapSeconds: 28800,
       baseClickGold: 1,
       baseHeroDamage: 4,
-      heroAttackIntervalMs: 3000,
+      heroAttackIntervalMs: 2200,
       mobRespawnDelayMs: 600,
       critMultiplier: 2,
       critChanceCap: 0.4,
       uiShowAdvancedLifetimeGold: 5,
-      clickSoftCapCps: 2,
-      clickSoftCapFactor: 0.2,
+      clickSoftCapCps: 1.5,
+      clickSoftCapFactor: 0.1,
     };
   }
 

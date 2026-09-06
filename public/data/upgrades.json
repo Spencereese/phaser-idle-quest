@@ -11,11 +11,11 @@
   {
     "id": "goldPerSec",
     "name": "Swamp Drip",
-    "baseCost": 40,
+    "baseCost": 22,
     "costGrowth": 1.4,
     "effectType": "goldPerSec",
-    "effectValue": 0.5,
-    "desc": "+0.5 gold/sec"
+    "effectValue": 1.15,
+    "desc": "+1.15 gold/sec"
   },
   {
     "id": "allyDamage",
