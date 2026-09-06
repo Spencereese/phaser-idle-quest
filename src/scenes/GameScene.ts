@@ -33,42 +33,42 @@ const MOB_VISUAL: Record<string, { anim: string; scale: number; tint?: number }>
 
 const ALLY_VISUAL: Record<string, {
   texture: string;
+  idleKey: string;
+  attackKey: string;
   color: number;
   labelColor: string;
   label: string;
   scale: number;
-  cropW: number;
-  cropH: number;
   bobMs: number;
 }> = {
   pondHopper: {
     texture: 'ally-pond-hopper',
+    idleKey: 'ally-pond-hopper-idle',
+    attackKey: 'ally-pond-hopper-attack',
     color: 0x66e0ff,
     labelColor: '#66e0ff',
     label: 'PECK',
     scale: 0.11,
-    cropW: 298,
-    cropH: 1008,
     bobMs: 380,
   },
   bullfrog: {
     texture: 'ally-bullfrog',
+    idleKey: 'ally-bullfrog-idle',
+    attackKey: 'ally-bullfrog-attack',
     color: 0xffaa44,
     labelColor: '#ffaa44',
     label: 'SLAM',
     scale: 0.12,
-    cropW: 298,
-    cropH: 1008,
     bobMs: 900,
   },
   poisonFrog: {
     texture: 'ally-poison-frog',
+    idleKey: 'ally-poison-frog-idle',
+    attackKey: 'ally-poison-frog-attack',
     color: 0xcc66ff,
     labelColor: '#cc66ff',
     label: 'TOXIN',
     scale: 0.1,
-    cropW: 366,
-    cropH: 1008,
     bobMs: 620,
   },
 };
@@ -111,7 +111,7 @@ export class GameScene extends Phaser.Scene {
   private panelViewH = 420;
   private modalOpen = false;
   private gpsAcc = 0;
-  private allyRoster: Record<string, Phaser.GameObjects.Image> = {};
+  private allyRoster: Record<string, Phaser.GameObjects.Sprite> = {};
   private allyBadges: Record<string, Phaser.GameObjects.Text> = {};
   private prestigeBtn: Phaser.GameObjects.Text | null = null;
   private prestigePulseTween: Phaser.Tweens.Tween | null = null;
@@ -236,7 +236,7 @@ export class GameScene extends Phaser.Scene {
           this.prestigeManager.getMetaBonus('offlineRate')
         );
         const earned = this.gameState.fastForward(capped, gps, offlineMult);
-        this.showOfflineModal(capped, earned, rawDelta > cap);
+        this.showOfflineModal(capped, earned, rawDelta > cap, gps, offlineMult, cap);
       }
     }
 
@@ -616,26 +616,65 @@ export class GameScene extends Phaser.Scene {
     this.scrollPanel(0);
   }
 
-  private showOfflineModal(seconds: number, earned: number, capped: boolean) {
+  private showOfflineModal(
+    seconds: number,
+    earned: number,
+    wasCapped: boolean,
+    gps: number,
+    offlineMult: number,
+    capSeconds: number
+  ) {
     this.modalOpen = true;
     const { width, height } = this.cameras.main;
     const root = this.add.container(width / 2, height / 2).setDepth(200);
-    const dim = this.add.rectangle(0, 0, width, height, 0x000000, 0.65).setInteractive();
-    const box = this.add.rectangle(0, 0, 360, 180, 0x1a2438, 0.96).setStrokeStyle(2, 0x88aacc);
-    const title = this.add.text(0, -60, 'Welcome back', { fontSize: '20px', color: '#ffffff' }).setOrigin(0.5);
-    const body = this.add.text(0, -10,
-      'You were away ' + formatDuration(seconds) + (capped ? ' (capped)' : '') +
-      '\nearned ' + formatNumber(earned) + ' gold',
-      { fontSize: '14px', color: '#ccddee', align: 'center' }
+    const dim = this.add.rectangle(0, 0, width, height, 0x000000, 0.7).setInteractive();
+    const box = this.add.rectangle(0, 0, 400, 250, 0x142238, 0.97).setStrokeStyle(3, 0x88ddff);
+    const title = this.add.text(0, -98, 'POND DREAMS', {
+      fontSize: '24px', color: '#88ddff', fontStyle: 'bold'
+    }).setOrigin(0.5);
+    const subtitle = this.add.text(0, -70, 'Welcome back, frog', {
+      fontSize: '12px', color: '#aaccdd'
+    }).setOrigin(0.5);
+    const away = this.add.text(0, -42,
+      'Away ' + formatDuration(seconds) + (wasCapped ? '  ·  CAP HIT' : ''),
+      {
+        fontSize: wasCapped ? '13px' : '14px',
+        color: wasCapped ? '#ffcc66' : '#ccddee',
+        fontStyle: wasCapped ? 'bold' : 'normal'
+      }
     ).setOrigin(0.5);
-    const ok = this.add.text(0, 55, 'OK', {
-      fontSize: '16px', color: '#88ffaa', backgroundColor: '#224433', padding: { x: 16, y: 6 }
+    const goldBig = this.add.text(0, -2, '+' + formatNumber(earned), {
+      fontSize: '32px', color: '#ffdd66', fontStyle: 'bold', stroke: '#000', strokeThickness: 4
+    }).setOrigin(0.5);
+    const goldLabel = this.add.text(0, 28, 'gold while you slept', {
+      fontSize: '12px', color: '#ccaa55'
+    }).setOrigin(0.5);
+    const rateLine =
+      formatNumber(gps) + '/s × ' + offlineMult.toFixed(2) + ' offline' +
+      (wasCapped ? '\ncap ' + formatDuration(capSeconds) : '');
+    const breakdown = this.add.text(0, 52, rateLine, {
+      fontSize: '12px', color: '#99bbcc', align: 'center', lineSpacing: 2
+    }).setOrigin(0.5);
+    const ok = this.add.text(0, 96, 'COLLECT', {
+      fontSize: '16px', color: '#102018', backgroundColor: '#88ffaa', padding: { x: 18, y: 8 }
     }).setOrigin(0.5).setInteractive({ useHandCursor: true });
-    root.add([dim, box, title, body, ok]);
+    root.add([dim, box, title, subtitle, away, goldBig, goldLabel, breakdown, ok]);
+
+    this.tweens.add({
+      targets: goldBig,
+      scale: 1.08,
+      duration: 420,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut'
+    });
+
     ok.on('pointerdown', () => {
       root.destroy(true);
       this.modalOpen = false;
       this.updateGoldDisplay();
+      this.floatingTextManager.spawn(width / 2, height * 0.36, '+' + formatNumber(earned) + ' gold', '#ffdd66');
+      this.gameState.save();
     });
   }
 
@@ -728,6 +767,32 @@ export class GameScene extends Phaser.Scene {
       frames: this.anims.generateFrameNumbers('mosquito-strip', { start: 4, end: 5 }),
       frameRate: 5, repeat: 0
     });
+
+    // Recruit allies: 4-frame strips — idle 0-1, attack 2-3 (hero contract)
+    const allySheets = [
+      { key: 'ally-pond-hopper', idle: 4, attack: 8 },
+      { key: 'ally-bullfrog', idle: 3, attack: 6 },
+      { key: 'ally-poison-frog', idle: 3, attack: 7 },
+    ];
+    for (const a of allySheets) {
+      if (!this.textures.exists(a.key)) continue;
+      if (!this.anims.exists(a.key + '-idle')) {
+        this.anims.create({
+          key: a.key + '-idle',
+          frames: this.anims.generateFrameNumbers(a.key, { start: 0, end: 1 }),
+          frameRate: a.idle,
+          repeat: -1
+        });
+      }
+      if (!this.anims.exists(a.key + '-attack')) {
+        this.anims.create({
+          key: a.key + '-attack',
+          frames: this.anims.generateFrameNumbers(a.key, { start: 2, end: 3 }),
+          frameRate: a.attack,
+          repeat: 0
+        });
+      }
+    }
     this.anims.create({
       key: 'wasp-queen-idle',
       frames: this.anims.generateFrameNumbers('wasp-queen-strip', { start: 0, end: 1 }),
@@ -792,26 +857,28 @@ export class GameScene extends Phaser.Scene {
       if (count <= 0) continue;
       const vis = ALLY_VISUAL[id];
       if (!vis || !this.textures.exists(vis.texture)) continue;
-      const x = 48 + slot * 54;
+      const x = 48 + slot * 58;
       const y = 430;
-      const img = this.add.image(x, y, vis.texture)
-        .setCrop(0, 0, vis.cropW, vis.cropH)
-        .setDisplaySize(Math.floor(vis.cropW * vis.scale), Math.floor(vis.cropH * vis.scale))
+      const spr = this.add.sprite(x, y, vis.texture, 0)
+        .setScale(vis.scale)
         .setOrigin(0.5, 1)
         .setDepth(9)
         .setTint(vis.color);
-      const badge = this.add.text(x + 16, y - 8, 'x' + count, {
+      if (this.anims.exists(vis.idleKey)) {
+        spr.play(vis.idleKey);
+      }
+      const badge = this.add.text(x + 18, y - 8, 'x' + count, {
         fontSize: '10px', color: '#ffffff', stroke: '#000', strokeThickness: 2
       }).setOrigin(0.5).setDepth(10);
       this.tweens.add({
-        targets: img,
+        targets: spr,
         y: y - 6,
         duration: vis.bobMs,
         yoyo: true,
         repeat: -1,
         ease: 'Sine.easeInOut',
       });
-      this.allyRoster[id] = img;
+      this.allyRoster[id] = spr;
       this.allyBadges[id] = badge;
       slot += 1;
     }
@@ -840,6 +907,14 @@ export class GameScene extends Phaser.Scene {
         duration: 70,
         yoyo: true,
       });
+      if (vis && this.anims.exists(vis.attackKey)) {
+        from.play(vis.attackKey, true);
+        from.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => {
+          if (from.active && vis && this.anims.exists(vis.idleKey)) {
+            from.play(vis.idleKey);
+          }
+        });
+      }
     }
 
     const g = this.add.graphics().setDepth(14);

@@ -59,10 +59,19 @@ export class PreloadScene extends Phaser.Scene {
     this.load.image('mosquito-strip', '/assets/sprites/mobs/mosquito.png');
     this.load.image('wasp-queen-strip', '/assets/sprites/mobs/Boss/Wasp-Queen.png');
 
-    // Recruit allies (static portraits from strip sheets; first-frame crop in GameScene)
-    this.load.image('ally-pond-hopper', '/assets/sprites/allies/Pond-Hopper.png');
-    this.load.image('ally-bullfrog', '/assets/sprites/allies/Bullfrog.png');
-    this.load.image('ally-poison-frog', '/assets/sprites/allies/Poison-Frog-2200px.png');
+    // Recruit allies: 4-frame horizontal strips (idle 0-1, attack 2-3)
+    this.load.spritesheet('ally-pond-hopper', '/assets/sprites/allies/Pond-Hopper.png', {
+      frameWidth: 448,
+      frameHeight: 1008
+    });
+    this.load.spritesheet('ally-bullfrog', '/assets/sprites/allies/Bullfrog.png', {
+      frameWidth: 448,
+      frameHeight: 1008
+    });
+    this.load.spritesheet('ally-poison-frog', '/assets/sprites/allies/Poison-Frog-2200px.png', {
+      frameWidth: 550,
+      frameHeight: 1008
+    });
 
     this.load.on('loaderror', (file: any) => {
       console.error('[Preload] Load error for asset:', file.key, 'src:', file.src);
@@ -73,3 +82,4 @@ export class PreloadScene extends Phaser.Scene {
     this.scene.start('Game');
   }
 }
+

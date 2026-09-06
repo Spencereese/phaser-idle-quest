@@ -11,7 +11,7 @@ export class BootScene extends Phaser.Scene {
 
   init() {
     this.scale.on('resize', this.handleResize, this);
-    this.registry.set('gameVersion', '0.1.0-phaser-starter');
+    this.registry.set('gameVersion', '0.5.0-r5-offline-allies');
     console.log('[BootScene] ready');
   }
 
