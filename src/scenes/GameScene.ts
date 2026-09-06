@@ -9,6 +9,11 @@ import type { MobDef, MobPhaseDef } from '../managers/MobManager';
 import { FloatingTextManager } from '../managers/FloatingTextManager';
 import { formatNumber, formatDuration } from '../utils/formatNumber';
 
+/** Shared 1792x1008 strip cuts (matches Wasp-Queen). */
+const MOB_STRIP_1792_RANGES: number[][] = [
+  [0, 327], [327, 624], [624, 903], [903, 1183], [1183, 1463], [1463, 1792]
+];
+
 const MOB_FRAME_DATA: Record<string, { stripKey: string; height: number; ranges: number[][] }> = {
   mosquito: {
     stripKey: 'mosquito-strip',
@@ -18,16 +23,37 @@ const MOB_FRAME_DATA: Record<string, { stripKey: string; height: number; ranges:
   'wasp-queen': {
     stripKey: 'wasp-queen-strip',
     height: 1008,
-    ranges: [[0,327], [327,624], [624,903], [903,1183], [1183,1463], [1463,1792]]
+    ranges: MOB_STRIP_1792_RANGES
+  },
+  // Dedicated roster strips (no mosquito tint reuse). gnat uses ant art (no gnat PNG).
+  gnat: {
+    stripKey: 'ant-strip',
+    height: 1008,
+    ranges: MOB_STRIP_1792_RANGES
+  },
+  firefly: {
+    stripKey: 'firefly-strip',
+    height: 1008,
+    ranges: MOB_STRIP_1792_RANGES
+  },
+  dragonfly: {
+    stripKey: 'dragonfly-strip',
+    height: 1008,
+    ranges: MOB_STRIP_1792_RANGES
+  },
+  'stag-beetle': {
+    stripKey: 'stag-beetle-strip',
+    height: 1008,
+    ranges: MOB_STRIP_1792_RANGES
   }
 };
 
 const MOB_VISUAL: Record<string, { anim: string; scale: number; tint?: number }> = {
-  gnat: { anim: 'mosquito', scale: 0.28, tint: 0xaaddee },
-  firefly: { anim: 'mosquito', scale: 0.32, tint: 0xffee66 },
+  gnat: { anim: 'gnat', scale: 0.28 },
+  firefly: { anim: 'firefly', scale: 0.32 },
   mosquito: { anim: 'mosquito', scale: 0.38 },
-  dragonfly: { anim: 'mosquito', scale: 0.42, tint: 0x88ffaa },
-  stagBeetle: { anim: 'mosquito', scale: 0.48, tint: 0xcc8866 },
+  dragonfly: { anim: 'dragonfly', scale: 0.42 },
+  stagBeetle: { anim: 'stag-beetle', scale: 0.48 },
   waspQueen: { anim: 'wasp-queen', scale: 0.42 },
 };
 
@@ -752,21 +778,39 @@ export class GameScene extends Phaser.Scene {
       frameRate: 7,
       repeat: 0
     });
-    this.anims.create({
-      key: 'mosquito-idle',
-      frames: this.anims.generateFrameNumbers('mosquito-strip', { start: 0, end: 1 }),
-      frameRate: 4, repeat: -1
-    });
-    this.anims.create({
-      key: 'mosquito-hurt',
-      frames: this.anims.generateFrameNumbers('mosquito-strip', { start: 2, end: 3 }),
-      frameRate: 6, repeat: 0
-    });
-    this.anims.create({
-      key: 'mosquito-death',
-      frames: this.anims.generateFrameNumbers('mosquito-strip', { start: 4, end: 5 }),
-      frameRate: 5, repeat: 0
-    });
+    // Mob strips: idle 0-1, hurt 2-3, death 4-5 (frame ranges registered in create())
+    const mobAnimSheets: { anim: string; strip: string; idleRate: number; deathRate: number }[] = [
+      { anim: 'mosquito', strip: 'mosquito-strip', idleRate: 4, deathRate: 5 },
+      { anim: 'wasp-queen', strip: 'wasp-queen-strip', idleRate: 3, deathRate: 4 },
+      { anim: 'gnat', strip: 'ant-strip', idleRate: 4, deathRate: 5 },
+      { anim: 'firefly', strip: 'firefly-strip', idleRate: 4, deathRate: 5 },
+      { anim: 'dragonfly', strip: 'dragonfly-strip', idleRate: 4, deathRate: 5 },
+      { anim: 'stag-beetle', strip: 'stag-beetle-strip', idleRate: 3, deathRate: 4 },
+    ];
+    for (const m of mobAnimSheets) {
+      if (!this.textures.exists(m.strip)) continue;
+      if (!this.anims.exists(m.anim + '-idle')) {
+        this.anims.create({
+          key: m.anim + '-idle',
+          frames: this.anims.generateFrameNumbers(m.strip, { start: 0, end: 1 }),
+          frameRate: m.idleRate, repeat: -1
+        });
+      }
+      if (!this.anims.exists(m.anim + '-hurt')) {
+        this.anims.create({
+          key: m.anim + '-hurt',
+          frames: this.anims.generateFrameNumbers(m.strip, { start: 2, end: 3 }),
+          frameRate: 6, repeat: 0
+        });
+      }
+      if (!this.anims.exists(m.anim + '-death')) {
+        this.anims.create({
+          key: m.anim + '-death',
+          frames: this.anims.generateFrameNumbers(m.strip, { start: 4, end: 5 }),
+          frameRate: m.deathRate, repeat: 0
+        });
+      }
+    }
 
     // Recruit allies: 4-frame strips — idle 0-1, attack 2-3 (hero contract)
     const allySheets = [
@@ -793,21 +837,6 @@ export class GameScene extends Phaser.Scene {
         });
       }
     }
-    this.anims.create({
-      key: 'wasp-queen-idle',
-      frames: this.anims.generateFrameNumbers('wasp-queen-strip', { start: 0, end: 1 }),
-      frameRate: 3, repeat: -1
-    });
-    this.anims.create({
-      key: 'wasp-queen-hurt',
-      frames: this.anims.generateFrameNumbers('wasp-queen-strip', { start: 2, end: 3 }),
-      frameRate: 6, repeat: 0
-    });
-    this.anims.create({
-      key: 'wasp-queen-death',
-      frames: this.anims.generateFrameNumbers('wasp-queen-strip', { start: 4, end: 5 }),
-      frameRate: 4, repeat: 0
-    });
   }
 
   private createHero() {

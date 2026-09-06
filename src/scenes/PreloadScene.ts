@@ -1,4 +1,4 @@
-﻿import Phaser from 'phaser';
+import Phaser from 'phaser';
 
 /**
  * PreloadScene
@@ -58,6 +58,12 @@ export class PreloadScene extends Phaser.Scene {
     // Fixed: use mosquito.png (mosquito-fixed.png was missing)
     this.load.image('mosquito-strip', '/assets/sprites/mobs/mosquito.png');
     this.load.image('wasp-queen-strip', '/assets/sprites/mobs/Boss/Wasp-Queen.png');
+
+    // Dedicated mob strips (1792x1008, same cut contract as Wasp-Queen)
+    this.load.image('ant-strip', '/assets/sprites/mobs/ant-1792.png');
+    this.load.image('firefly-strip', '/assets/sprites/mobs/firefly-1792.png');
+    this.load.image('dragonfly-strip', '/assets/sprites/mobs/dragonfly-1792.png');
+    this.load.image('stag-beetle-strip', '/assets/sprites/mobs/stag-beetle-1792.png');
 
     // Recruit allies: 4-frame horizontal strips (idle 0-1, attack 2-3)
     this.load.spritesheet('ally-pond-hopper', '/assets/sprites/allies/Pond-Hopper.png', {
